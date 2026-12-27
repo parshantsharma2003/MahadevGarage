@@ -67,7 +67,7 @@ Before pushing, verify `.env` is ignored by `.gitignore` and no `SUPABASE_SERVIC
 6. Once Vercel assigns your free `https://<your-app>.vercel.app` domain:
    - Update `PUBLIC_SITE_URL` in Vercel to match that exact URL (no trailing slash).
    - Update the `Sitemap:` line in [`public/robots.txt`](public/robots.txt) if the generated subdomain differs from `mahadev-garage.vercel.app`, commit, and push.
-   - Add your Vercel URL to Supabase **Authentication → URL Configuration → Site URL** and **Redirect URLs**.
+   - Add your Vercel URL to Supabase **Authentication → URL Configuration → Site URL** (`https://mahadevgarage.vercel.app`) and add both `/admin/callback` and `/admin/login` for production (`https://mahadevgarage.vercel.app/admin/callback`, `https://mahadevgarage.vercel.app/admin/login`) and local Astro dev (`http://localhost:4321/admin/callback`, `http://localhost:4321/admin/login`) under **Redirect URLs**.
    - Trigger one **Redeploy** so canonical URLs, `sitemap-index.xml`, Open Graph tags, and JSON-LD all use the live production origin.
 
 ---

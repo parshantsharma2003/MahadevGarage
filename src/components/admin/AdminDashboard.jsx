@@ -32,7 +32,8 @@ export default function AdminDashboard() {
       ]);
 
       if (enqRes.error || svcRes.error || galRes.error || recentRes.error) {
-        setError('Could not load dashboard metrics. Confirm RLS policies are installed.');
+        const firstErr = enqRes.error || svcRes.error || galRes.error || recentRes.error;
+        setError(`Could not load dashboard metrics: ${firstErr.message}`);
         setLoading(false);
         return;
       }

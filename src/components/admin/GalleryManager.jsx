@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
-import { supabase } from '../../lib/supabase.js';
+import { extractStoragePath, supabase } from '../../lib/supabase.js';
 import { GALLERY_CATEGORIES } from '../../data/business.js';
 import { validateGalleryMeta, validateImageFile } from '../../lib/validation.js';
 import { optimizeImageForUpload } from '../../lib/imageOptimizer.js';
@@ -26,12 +26,12 @@ function GalleryManagerInner() {
     setError('');
     const { data, error: fetchError } = await supabase
       .from('gallery')
-      .select('*')
+      .select('id, title, description, image_url, category, sort_order, published, created_at')
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false });
 
     if (fetchError) {
-      setError('Could not load gallery items.');
+      setError(`Could not load gallery items: ${fetchError.message}`);
       setLoading(false);
       return;
     }
@@ -77,7 +77,6 @@ function GalleryManagerInner() {
       const optimized = await optimizeImageForUpload(file);
       const token = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
       const mainPath = `workshop/${token}.${optimized.mainExt}`;
-      const thumbPath = optimized.thumbBlob ? `workshop/thumbs/${token}.webp` : '';
 
       const { error: mainErr } = await supabase.storage
         .from('garage-gallery')
@@ -92,42 +91,21 @@ function GalleryManagerInner() {
         continue;
       }
 
-      let thumbUrl = null;
-      if (thumbPath && optimized.thumbBlob) {
-        const { error: thumbErr } = await supabase.storage
-          .from('garage-gallery')
-          .upload(thumbPath, optimized.thumbBlob, {
-            contentType: 'image/webp',
-            cacheControl: '31536000',
-            upsert: false,
-          });
-        if (!thumbErr) {
-          thumbUrl =
-            supabase.storage.from('garage-gallery').getPublicUrl(thumbPath).data?.publicUrl || null;
-        }
-      }
-
       const mainUrl = supabase.storage.from('garage-gallery').getPublicUrl(mainPath).data?.publicUrl;
 
       const { error: insErr } = await supabase.from('gallery').insert([
         {
           title: baseTitle.length >= 2 ? baseTitle : 'Workshop Photo',
           description: defaultDescription.trim().slice(0, 400),
-          alt_text: `${baseTitle} at Mahadev Mechanical Car Garage`.slice(0, 240),
           category,
-          storage_path: mainPath,
           image_url: mainUrl,
-          thumb_path: thumbUrl ? thumbPath : '',
-          thumb_url: thumbUrl,
           published: publishOnUpload,
           sort_order: (images.length + i + 1) * 10,
         },
       ]);
 
       if (insErr) {
-        await supabase.storage
-          .from('garage-gallery')
-          .remove([mainPath, ...(thumbPath ? [thumbPath] : [])]);
+        await supabase.storage.from('garage-gallery').remove([mainPath]);
         failedMessages.push(`${file.name}: ${insErr.message}`);
         continue;
       }
@@ -177,10 +155,14 @@ function GalleryManagerInner() {
     const newCurrentOrder = currentOrder === swapOrder ? swapOrder + direction : swapOrder;
     const newSwapOrder = currentOrder === swapOrder ? currentOrder - direction : currentOrder;
 
-    await Promise.all([
+    const [r1, r2] = await Promise.all([
       supabase.from('gallery').update({ sort_order: newCurrentOrder }).eq('id', current.id),
       supabase.from('gallery').update({ sort_order: newSwapOrder }).eq('id', swap.id),
     ]);
+    if (r1.error || r2.error) {
+      setError(`Could not update sort order: ${(r1.error || r2.error).message}`);
+      return;
+    }
     await loadImages();
   };
 
@@ -189,7 +171,6 @@ function GalleryManagerInner() {
     setEditDraft({
       title: item.title,
       description: item.description || '',
-      alt_text: item.alt_text || item.title,
       category: item.category || 'Workshop',
       sort_order: item.sort_order ?? 100,
       published: Boolean(item.published),
@@ -198,13 +179,22 @@ function GalleryManagerInner() {
 
   const saveEdit = async (id) => {
     setError('');
-    const check = validateGalleryMeta(editDraft);
+    const check = validateGalleryMeta({ ...editDraft, alt_text: editDraft.title });
     if (!check.valid) {
       setError(Object.values(check.errors).join(' '));
       return;
     }
 
-    const { error: updError } = await supabase.from('gallery').update(check.data).eq('id', id);
+    const { error: updError } = await supabase
+      .from('gallery')
+      .update({
+        title: check.data.title,
+        description: check.data.description,
+        category: check.data.category,
+        sort_order: check.data.sort_order,
+        published: check.data.published,
+      })
+      .eq('id', id);
 
     if (updError) {
       setError(`Could not update photo: ${updError.message}`);
@@ -227,19 +217,25 @@ function GalleryManagerInner() {
       return;
     }
 
-    const paths = [item.storage_path, item.thumb_path].filter(Boolean);
-    if (paths.length > 0) {
-      await supabase.storage.from('garage-gallery').remove(paths);
+    const storagePath = extractStoragePath(item.image_url, 'garage-gallery');
+    if (storagePath) {
+      const { error: rmError } = await supabase.storage.from('garage-gallery').remove([storagePath]);
+      if (rmError) {
+        setError(`Record deleted, but storage file could not be removed: ${rmError.message}`);
+        await loadImages();
+        return;
+      }
     }
 
-    setFeedback(`Deleted "${item.title}".`);
+    setFeedback(`Deleted "${item.title}" and its storage file.`);
     await loadImages();
   };
 
   return (
     <div className="space-y-8">
       <p className="text-sm text-ink-secondary max-w-3xl">
-        Upload single or multiple genuine workshop photographs (JPEG, PNG, WebP, or AVIF, max 5 MB each) to the <code className="bg-canvas px-1 border border-border text-xs">garage-gallery</code> bucket. Images are automatically resized to optimized WebP main and thumbnail variants.
+        Upload single or multiple genuine workshop photographs (JPEG, PNG, WebP, or AVIF, max 5 MB each) to the{' '}
+        <code className="bg-canvas px-1 border border-border text-xs">garage-gallery</code> bucket. Images are automatically resized to optimized WebP before upload.
       </p>
 
       {error && (
@@ -314,7 +310,7 @@ function GalleryManagerInner() {
         <div className="p-8 bg-canvas border border-border text-sm text-ink-muted">Loading gallery photos...</div>
       ) : images.length === 0 ? (
         <div className="p-8 bg-canvas border border-border text-sm text-ink-secondary">
-          No photographs uploaded yet. Until you upload genuine business photographs, the public gallery clearly displays labeled temporary placeholders.
+          No photographs uploaded to <code className="bg-surface px-1 border border-border text-xs">public.gallery</code> yet. Upload photographs above to manage them in Supabase Storage.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -322,8 +318,8 @@ function GalleryManagerInner() {
             <div key={item.id} className="bg-canvas border border-border flex flex-col">
               <div className="relative aspect-[4/3] bg-surface overflow-hidden">
                 <img
-                  src={item.thumb_url || item.image_url}
-                  alt={item.alt_text || item.title}
+                  src={item.image_url}
+                  alt={item.title}
                   className="w-full h-full object-cover"
                   loading="lazy"
                 />
@@ -336,7 +332,6 @@ function GalleryManagerInner() {
                 <div className="p-4 space-y-2.5 text-sm">
                   <input value={editDraft.title} onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })} className="field-input py-1.5 text-sm" placeholder="Title *" />
                   <textarea value={editDraft.description} onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })} rows={2} className="field-input py-1.5 text-sm" placeholder="Description" />
-                  <input value={editDraft.alt_text} onChange={(e) => setEditDraft({ ...editDraft, alt_text: e.target.value })} className="field-input py-1.5 text-sm" placeholder="Alt text *" />
                   <div className="flex gap-2">
                     <select value={editDraft.category} onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })} className="field-input py-1.5 text-sm">
                       {GALLERY_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}

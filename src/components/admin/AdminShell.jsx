@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase.js';
+import { isSupabaseConfigured, supabase, verifyAdminProfile } from '../../lib/supabase.js';
 
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', href: '/admin/dashboard' },
@@ -39,8 +39,8 @@ export default function AdminShell({ active = 'dashboard', title = 'Admin Dashbo
         return;
       }
 
-      const { data: isAdmin, error: roleError } = await supabase.rpc('is_admin');
-      if (roleError || !isAdmin) {
+      const { isAdmin } = await verifyAdminProfile(sessionUser.id);
+      if (!isAdmin) {
         await supabase.auth.signOut();
         redirectToLogin('unauthorized');
         return;

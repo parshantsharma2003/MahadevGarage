@@ -13,8 +13,6 @@ function EnquiriesManagerInner() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
-  const [notesDraft, setNotesDraft] = useState('');
-  const [signedPhotos, setSignedPhotos] = useState([]);
   const [savingId, setSavingId] = useState(null);
 
   const loadEnquiries = async () => {
@@ -22,11 +20,13 @@ function EnquiriesManagerInner() {
     setError('');
     const { data, error: fetchError } = await supabase
       .from('enquiries')
-      .select('*')
+      .select(
+        'id, customer_name, phone, car_model, service_id, service_name, damage_type, message, status, created_at'
+      )
       .order('created_at', { ascending: false });
 
     if (fetchError) {
-      setError('Could not load enquiries. Verify your profile has role = admin in public.profiles.');
+      setError(`Could not load enquiries: ${fetchError.message}`);
       setLoading(false);
       return;
     }
@@ -57,24 +57,9 @@ function EnquiriesManagerInner() {
 
   const selected = enquiries.find((e) => e.id === selectedId) || null;
 
-  const openDetails = async (item) => {
+  const openDetails = (item) => {
     setSelectedId(item.id);
-    setNotesDraft(item.admin_notes || '');
-    setSignedPhotos([]);
     setFeedback('');
-
-    const photoPaths = Array.isArray(item.damage_photos) ? item.damage_photos : [];
-    if (photoPaths.length > 0 && supabase) {
-      const results = await Promise.all(
-        photoPaths.map(async (path) => {
-          const { data } = await supabase.storage
-            .from('enquiry-photos')
-            .createSignedUrl(path, 300);
-          return data?.signedUrl ? { path, url: data.signedUrl } : null;
-        })
-      );
-      setSignedPhotos(results.filter(Boolean));
-    }
   };
 
   const updateStatus = async (item, newStatus) => {
@@ -95,24 +80,6 @@ function EnquiriesManagerInner() {
     await loadEnquiries();
   };
 
-  const saveNotes = async () => {
-    if (!selected) return;
-    setSavingId(selected.id);
-    setError('');
-    const { error: updError } = await supabase
-      .from('enquiries')
-      .update({ admin_notes: notesDraft.trim() })
-      .eq('id', selected.id);
-    setSavingId(null);
-
-    if (updError) {
-      setError(`Could not save notes: ${updError.message}`);
-      return;
-    }
-    setFeedback('Admin notes saved.');
-    await loadEnquiries();
-  };
-
   const handleDelete = async (item) => {
     if (!window.confirm(`Delete enquiry from ${item.customer_name}? This cannot be undone.`)) return;
     setError('');
@@ -121,13 +88,8 @@ function EnquiriesManagerInner() {
       setError(`Could not delete enquiry: ${delError.message}`);
       return;
     }
-    const photoPaths = Array.isArray(item.damage_photos) ? item.damage_photos : [];
-    if (photoPaths.length > 0) {
-      await supabase.storage.from('enquiry-photos').remove(photoPaths);
-    }
     if (selectedId === item.id) {
       setSelectedId(null);
-      setSignedPhotos([]);
     }
     setFeedback(`Deleted enquiry from ${item.customer_name}.`);
     await loadEnquiries();
@@ -140,10 +102,9 @@ function EnquiriesManagerInner() {
       'Phone Number',
       'Car Model',
       'Required Service',
-      'Preferred Date',
+      'Damage Type',
       'Status',
       'Message',
-      'Admin Notes',
     ].map(csvEscape).join(',');
 
     const rows = filtered.map((row) =>
@@ -153,10 +114,9 @@ function EnquiriesManagerInner() {
         row.phone,
         row.car_model,
         row.service_name,
-        row.preferred_date || '',
+        row.damage_type || '',
         row.status,
         row.message,
-        row.admin_notes,
       ]
         .map(csvEscape)
         .join(',')
@@ -204,7 +164,7 @@ function EnquiriesManagerInner() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search customer name, phone, car model, service, or message..."
+          placeholder="Search customer name, phone, car model, service, damage type, or message..."
           aria-label="Search enquiries"
           className="field-input flex-1"
         />
@@ -340,13 +300,9 @@ function EnquiriesManagerInner() {
                     <dt className="text-[0.6875rem] uppercase tracking-[0.08em] text-ink-muted font-semibold">Car Model</dt>
                     <dd className="text-ink mt-0.5">{selected.car_model || '—'}</dd>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <dt className="text-[0.6875rem] uppercase tracking-[0.08em] text-ink-muted font-semibold">Service</dt>
                     <dd className="text-ink mt-0.5">{selected.service_name || 'General enquiry'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[0.6875rem] uppercase tracking-[0.08em] text-ink-muted font-semibold">Preferred Date</dt>
-                    <dd className="text-ink mt-0.5 tabular-nums">{selected.preferred_date || '—'}</dd>
                   </div>
                   {selected.damage_type && (
                     <div className="col-span-2">
@@ -355,33 +311,6 @@ function EnquiriesManagerInner() {
                     </div>
                   )}
                 </dl>
-
-                {signedPhotos.length > 0 && (
-                  <div>
-                    <h3 className="field-label">Customer Damage Photographs (Private)</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      {signedPhotos.map((photo, idx) => (
-                        <a
-                          key={photo.path}
-                          href={photo.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block border border-border bg-surface overflow-hidden hover:border-ink"
-                        >
-                          <img
-                            src={photo.url}
-                            alt={`Customer damage photo ${idx + 1}`}
-                            className="w-full h-24 object-cover"
-                            loading="lazy"
-                          />
-                        </a>
-                      ))}
-                    </div>
-                    <p className="text-[0.6875rem] text-ink-muted mt-1">
-                      Signed private links expire after 5 minutes.
-                    </p>
-                  </div>
-                )}
 
                 <div>
                   <h3 className="field-label">Customer Message</h3>
@@ -403,26 +332,6 @@ function EnquiriesManagerInner() {
                       <option key={st.value} value={st.value}>{st.label}</option>
                     ))}
                   </select>
-                </div>
-
-                <div>
-                  <label htmlFor="enq-admin-notes" className="field-label">Internal Notes</label>
-                  <textarea
-                    id="enq-admin-notes"
-                    rows={3}
-                    value={notesDraft}
-                    onChange={(e) => setNotesDraft(e.target.value)}
-                    placeholder="Record estimate quoted, callback outcome, or bay timing..."
-                    className="field-input text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={saveNotes}
-                    disabled={savingId === selected.id}
-                    className="mt-2 btn-secondary py-2 px-4 text-xs disabled:opacity-60"
-                  >
-                    {savingId === selected.id ? 'Saving...' : 'Save Notes'}
-                  </button>
                 </div>
               </div>
             ) : (

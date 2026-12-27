@@ -13,7 +13,7 @@ export default function GalleryGrid({ initialItems = [] }) {
     (async () => {
       const { data, error } = await supabase
         .from('gallery')
-        .select('id, title, description, alt_text, image_url, thumb_url, category, sort_order, created_at')
+        .select('id, title, description, image_url, category, sort_order, created_at')
         .eq('published', true)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: false });
@@ -23,11 +23,11 @@ export default function GalleryGrid({ initialItems = [] }) {
       const remoteItems = data.map((row) => ({
         id: row.id,
         title: row.title,
-        alt_text: row.alt_text || row.title,
+        alt_text: `${row.title} at Mahadev Mechanical Car Garage`,
         description: row.description || '',
         category: row.category || 'Workshop',
         src: row.image_url,
-        thumb: row.thumb_url || row.image_url,
+        thumb: row.image_url,
         width: 1200,
         height: 900,
         source: 'supabase',

@@ -293,3 +293,42 @@ export function csvEscape(value) {
   }
   return `"${str.replace(/"/g, '""')}"`;
 }
+
+/**
+ * Log full Supabase enquiry/storage error details in development only and return
+ * a safe, friendly message for customers without exposing database internals.
+ */
+export function formatCustomerEnquiryError(
+  context,
+  error,
+  payload,
+  fallbackMessage = 'Could not save your enquiry right now. Please try again in a moment, or contact us directly by phone or WhatsApp.'
+) {
+  if (import.meta.env?.DEV) {
+    console.error(`[${context}] Supabase enquiry error:`, {
+      code: error?.code ?? null,
+      message: error?.message ?? String(error || 'Unknown error'),
+      details: error?.details ?? null,
+      hint: error?.hint ?? null,
+      status: error?.status ?? null,
+      payloadKeys: payload && typeof payload === 'object' ? Object.keys(payload) : undefined,
+    });
+  }
+
+  const msg = String(error?.message || '').toLowerCase();
+
+  if (msg.includes('too many enquiries')) {
+    return 'You have submitted several enquiries recently. Please wait a little while before trying again, or call us directly.';
+  }
+  if (msg.includes('10-digit') || msg.includes('valid phone')) {
+    return 'Please enter a valid 10-digit mobile number.';
+  }
+  if (msg.includes('letters and spaces')) {
+    return 'Please use letters and spaces only in the Name field.';
+  }
+  if (msg.includes('past')) {
+    return 'Preferred visit date cannot be in the past. Please choose today or a future date.';
+  }
+
+  return fallbackMessage;
+}

@@ -80,6 +80,21 @@ const previewPhotos = [
   settings={settings}
   services={services}
 >
+  <script is:inline>
+    (() => {
+      const hash = window.location.hash || '';
+      const search = window.location.search || '';
+      if (
+        hash.includes('access_token=') ||
+        hash.includes('type=invite') ||
+        hash.includes('type=recovery') ||
+        search.includes('token_hash=') ||
+        search.includes('error_code=')
+      ) {
+        window.location.replace(`/admin/callback${search}${hash}`);
+      }
+    })();
+  </script>
   <!-- 1. Editorial Split Hero -->
   <section class="bg-canvas border-b border-border">
     <div class="container-site py-10 lg:py-16">

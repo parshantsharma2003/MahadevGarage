@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DAMAGE_TYPES } from '../data/business.js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
-import { validateEnquiry, validateImageFile } from '../lib/validation.js';
+import { fetchPublishedServicesResult } from '../lib/publicData.js';
+import {
+  formatCustomerEnquiryError,
+  validateEnquiry,
+  validateImageFile,
+} from '../lib/validation.js';
 import { buildWhatsAppHref, getTodayLocalDate } from '../lib/format.js';
 import { optimizeImageForUpload } from '../lib/imageOptimizer.js';
 
@@ -15,6 +20,7 @@ export default function DentingQuoteForm({
   sourcePage = 'car-denting-painting-gohana',
   onSuccess,
 }) {
+  const [liveServices, setLiveServices] = useState(services);
   const dentingService = services.find((s) => s.slug === 'car-denting-painting');
 
   const [form, setForm] = useState({
@@ -37,6 +43,18 @@ export default function DentingQuoteForm({
   useEffect(() => {
     openedAtRef.current = Date.now();
     setMinDate(getTodayLocalDate());
+
+    let cancelled = false;
+    (async () => {
+      const result = await fetchPublishedServicesResult();
+      if (!cancelled && result.source === 'supabase' && result.data.length > 0) {
+        setLiveServices(result.data);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleChange = (event) => {
@@ -101,7 +119,7 @@ export default function DentingQuoteForm({
       // Ignore storage restrictions
     }
 
-    const selectedService = services.find((s) => s.slug === form.service_slug);
+    const selectedService = liveServices.find((s) => s.slug === form.service_slug);
     const baseCheck = validateEnquiry({
       customer_name: form.customer_name,
       phone: form.phone,
@@ -136,40 +154,67 @@ export default function DentingQuoteForm({
         return;
       }
 
-      // Upload optional damage photos privately to enquiry-photos bucket (insert-only for public)
+      // Attempt optional damage photo upload to enquiry-photos bucket.
       const uploadedPaths = [];
-      for (const file of selectedFiles) {
-        const optimized = await optimizeImageForUpload(file);
-        const path = `quotes/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${optimized.mainExt}`;
-        const { error: upErr } = await supabase.storage
-          .from('enquiry-photos')
-          .upload(path, optimized.mainBlob, {
-            contentType: optimized.mainContentType,
-            cacheControl: '3600',
-            upsert: false,
-          });
-        if (!upErr) {
-          uploadedPaths.push(path);
+      let photoWarning = '';
+      if (selectedFiles.length > 0) {
+        const failed = [];
+        for (const file of selectedFiles) {
+          const optimized = await optimizeImageForUpload(file);
+          const path = `quotes/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${optimized.mainExt}`;
+          const { error: upErr } = await supabase.storage
+            .from('enquiry-photos')
+            .upload(path, optimized.mainBlob, {
+              contentType: optimized.mainContentType,
+              cacheControl: '3600',
+              upsert: false,
+            });
+          if (!upErr) {
+            uploadedPaths.push(path);
+          } else {
+            if (import.meta.env?.DEV) {
+              console.error('[DentingQuoteForm] Damage photo upload error:', upErr);
+            }
+            failed.push(upErr.message || 'Upload failed');
+          }
+        }
+        if (failed.length > 0) {
+          photoWarning =
+            'Note: Damage photos could not be uploaded right now. You can share them with us on WhatsApp so we can prepare your estimate.';
         }
       }
 
+      const combinedMessage = [
+        baseCheck.data.preferred_date ? `Preferred visit date: ${baseCheck.data.preferred_date}` : '',
+        uploadedPaths.length > 0 ? `Damage photos uploaded (${uploadedPaths.length}): ${uploadedPaths.join(', ')}` : '',
+        baseCheck.data.message,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      // Insert only columns that exist in live public.enquiries and never set status from client.
       const payload = {
-        ...baseCheck.data,
-        damage_photos: uploadedPaths,
+        customer_name: baseCheck.data.customer_name,
+        phone: baseCheck.data.phone,
+        car_model: baseCheck.data.car_model,
+        service_id: baseCheck.data.service_id,
+        service_name: baseCheck.data.service_name,
+        damage_type: baseCheck.data.damage_type,
+        message: combinedMessage,
       };
 
       const { error } = await supabase.from('enquiries').insert([payload]);
 
       if (error) {
-        const msg = (error.message || '').toLowerCase();
-        const friendly =
-          msg.includes('too many enquiries') ||
-          msg.includes('10-digit') ||
-          msg.includes('letters and spaces') ||
-          msg.includes('past')
-            ? error.message
-            : 'Could not save your quote request right now. Please try again or reach us on WhatsApp.';
-        setStatusMessage({ type: 'error', text: friendly });
+        setStatusMessage({
+          type: 'error',
+          text: formatCustomerEnquiryError(
+            'DentingQuoteForm',
+            error,
+            payload,
+            'Could not save your quote request right now. Please try again in a moment, or reach us directly on WhatsApp or phone.'
+          ),
+        });
         return;
       }
 
@@ -181,10 +226,14 @@ export default function DentingQuoteForm({
 
       setStatusMessage({
         type: 'success',
-        text:
+        text: [
           uploadedPaths.length > 0
             ? `Quote request received with ${uploadedPaths.length} damage photo${uploadedPaths.length === 1 ? '' : 's'}. We will review and call you back with a free estimate.`
             : 'Quote request received. We will contact you shortly to arrange a free inspection and estimate.',
+          photoWarning,
+        ]
+          .filter(Boolean)
+          .join(' '),
       });
 
       setForm({
@@ -202,7 +251,10 @@ export default function DentingQuoteForm({
       if (inputEl) inputEl.value = '';
       openedAtRef.current = Date.now();
       onSuccess?.();
-    } catch {
+    } catch (err) {
+      if (import.meta.env?.DEV) {
+        console.error('[DentingQuoteForm] Unexpected submission error:', err);
+      }
       setStatusMessage({
         type: 'error',
         text: 'A network error occurred. Please check your connection and try again.',
@@ -213,7 +265,7 @@ export default function DentingQuoteForm({
   };
 
   const selectedServiceName =
-    services.find((s) => s.slug === form.service_slug)?.name || 'Car Denting & Painting';
+    liveServices.find((s) => s.slug === form.service_slug)?.name || 'Car Denting & Painting';
 
   const waHref = buildWhatsAppHref(
     whatsappNumber,
@@ -331,7 +383,7 @@ export default function DentingQuoteForm({
             onChange={handleChange}
             className="field-input"
           >
-            {services.map((service) => (
+            {liveServices.map((service) => (
               <option key={service.slug} value={service.slug}>
                 {service.name}
               </option>

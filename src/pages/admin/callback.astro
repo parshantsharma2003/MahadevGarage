@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminAuthCallback from '../../components/admin/AdminAuthCallback.jsx';
+---
+
+<AdminLayout
+  title="Admin Account Setup | Mahadev Mechanical Car Garage"
+  description="Handle Supabase administrator invitation, email confirmation, and password recovery."
+  canonicalPath="/admin/callback"
+>
+  <AdminAuthCallback client:only="react" />
+</AdminLayout>

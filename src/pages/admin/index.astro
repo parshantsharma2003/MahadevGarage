@@ -8,7 +8,18 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
   canonicalPath="/admin"
 >
   <script is:inline>
-    window.location.replace('/admin/dashboard');
+    (() => {
+      const search = window.location.search || '';
+      const hash = window.location.hash || '';
+      const isAuthCallback =
+        hash.includes('access_token=') ||
+        hash.includes('type=invite') ||
+        hash.includes('type=recovery') ||
+        search.includes('code=') ||
+        search.includes('token_hash=') ||
+        search.includes('error_code=');
+      window.location.replace(isAuthCallback ? `/admin/callback${search}${hash}` : '/admin/dashboard');
+    })();
   </script>
   <div class="min-h-screen bg-surface flex items-center justify-center p-6 text-sm text-ink-secondary">
     Redirecting to <a href="/admin/dashboard" class="ml-1 underline text-ink">Admin Dashboard</a>...

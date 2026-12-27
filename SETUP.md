@@ -16,6 +16,21 @@ Step-by-step guide to connect the public website and protected admin dashboard t
 2. Turn **OFF** **Allow new users to sign up**.
 3. Save changes.
 
+### Configure Auth Redirect URLs (Required for Invite, Confirmation & Recovery Links)
+
+New Supabase projects default **Site URL** to `http://localhost:3000`, whereas Astro runs on **`http://localhost:4321`**.
+
+1. Go to **Authentication → URL Configuration** in your Supabase Dashboard.
+2. Set **Site URL** to:
+   - Production: `https://mahadevgarage.vercel.app`
+   - (Or `http://localhost:4321` while testing invite/recovery links strictly locally.)
+3. Under **Redirect URLs**, add all of these:
+   - `http://localhost:4321/admin/callback`
+   - `http://localhost:4321/admin/login`
+   - `https://mahadevgarage.vercel.app/admin/callback`
+   - `https://mahadevgarage.vercel.app/admin/login`
+4. Save changes.
+
 > **Security invariant:** Even if an Auth user were somehow created, the database trigger `handle_new_auth_user()` always inserts `role = 'user'` in `public.profiles` — the first user to sign up is **never** automatically made an administrator.
 
 ---

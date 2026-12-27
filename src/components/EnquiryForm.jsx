@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.js';
-import { validateEnquiry } from '../lib/validation.js';
+import { fetchPublishedServicesResult } from '../lib/publicData.js';
+import { formatCustomerEnquiryError, validateEnquiry } from '../lib/validation.js';
 import { buildWhatsAppHref, getTodayLocalDate } from '../lib/format.js';
 
 const COOLDOWN_MS = 45 * 1000;
@@ -13,6 +14,7 @@ export default function EnquiryForm({
   whatsappNumber = '',
   compact = false,
 }) {
+  const [liveServices, setLiveServices] = useState(services);
   const initialService = services.find((s) => s.slug === defaultServiceSlug);
 
   const [form, setForm] = useState({
@@ -34,6 +36,18 @@ export default function EnquiryForm({
     openedAtRef.current = Date.now();
     // Compute today's local YYYY-MM-DD at runtime so static builds never bake a stale date
     setMinDate(getTodayLocalDate());
+
+    let cancelled = false;
+    (async () => {
+      const result = await fetchPublishedServicesResult();
+      if (!cancelled && result.source === 'supabase' && result.data.length > 0) {
+        setLiveServices(result.data);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleChange = (event) => {
@@ -88,7 +102,7 @@ export default function EnquiryForm({
       // Ignore storage restrictions
     }
 
-    const selectedService = services.find((s) => s.slug === form.service_slug);
+    const selectedService = liveServices.find((s) => s.slug === form.service_slug);
     const result = validateEnquiry({
       customer_name: form.customer_name,
       phone: form.phone,
@@ -121,19 +135,32 @@ export default function EnquiryForm({
         return;
       }
 
-      const { error } = await supabase.from('enquiries').insert([result.data]);
+      // Preserve preferred visit date inside message because live public.enquiries has no preferred_date column.
+      const combinedMessage = [
+        result.data.preferred_date ? `Preferred visit date: ${result.data.preferred_date}` : '',
+        result.data.message,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      // Insert only columns that exist in live public.enquiries and never set status from client.
+      const payload = {
+        customer_name: result.data.customer_name,
+        phone: result.data.phone,
+        car_model: result.data.car_model,
+        service_id: result.data.service_id,
+        service_name: result.data.service_name,
+        damage_type: result.data.damage_type || '',
+        message: combinedMessage,
+      };
+
+      const { error } = await supabase.from('enquiries').insert([payload]);
 
       if (error) {
-        const msg = (error.message || '').toLowerCase();
-        const friendly =
-          msg.includes('too many enquiries') ||
-          msg.includes('valid phone') ||
-          msg.includes('past') ||
-          msg.includes('10-digit') ||
-          msg.includes('letters and spaces')
-            ? error.message
-            : 'Could not save your enquiry right now. Please try again in a moment.';
-        setStatusMessage({ type: 'error', text: friendly });
+        setStatusMessage({
+          type: 'error',
+          text: formatCustomerEnquiryError('EnquiryForm', error, payload),
+        });
         return;
       }
 
@@ -157,7 +184,10 @@ export default function EnquiryForm({
         company_website: '',
       });
       openedAtRef.current = Date.now();
-    } catch {
+    } catch (err) {
+      if (import.meta.env?.DEV) {
+        console.error('[EnquiryForm] Unexpected submission error:', err);
+      }
       setStatusMessage({
         type: 'error',
         text: 'A network error occurred. Please check your connection and try again.',
@@ -168,7 +198,7 @@ export default function EnquiryForm({
   };
 
   const selectedServiceName =
-    services.find((s) => s.slug === form.service_slug)?.name || 'Car Servicing';
+    liveServices.find((s) => s.slug === form.service_slug)?.name || 'Car Servicing';
   const waHref = buildWhatsAppHref(
     whatsappNumber,
     `Hello Mahadev Mechanical Car Garage, I would like to enquire about ${selectedServiceName}${form.car_model ? ` for my ${form.car_model}` : ''}.`
@@ -273,7 +303,7 @@ export default function EnquiryForm({
             className="field-input"
           >
             <option value="">General enquiry / inspection</option>
-            {services.map((service) => (
+            {liveServices.map((service) => (
               <option key={service.slug} value={service.slug}>
                 {service.name}
               </option>

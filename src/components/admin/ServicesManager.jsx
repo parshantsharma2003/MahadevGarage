@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
-import { supabase } from '../../lib/supabase.js';
-import { SERVICE_CATEGORIES } from '../../data/business.js';
-import { IMAGE_KEY_OPTIONS } from '../../lib/media.js';
+import { extractStoragePath, supabase } from '../../lib/supabase.js';
 import { formatPriceMeta, slugify } from '../../lib/format.js';
 import { validateImageFile, validateService } from '../../lib/validation.js';
 import { optimizeImageForUpload } from '../../lib/imageOptimizer.js';
@@ -11,25 +9,30 @@ const EMPTY_FORM = {
   id: null,
   name: '',
   slug: '',
-  category: 'Mechanical',
   description: '',
-  full_description: '',
   price: '',
   price_label: 'Starting from',
-  duration_label: '',
   featuresText: '',
-  processStepsText: '',
-  important_notes: '',
-  image_key: 'full-car-service',
   image_url: '',
-  image_alt: '',
-  storage_path: '',
   seo_title: '',
   seo_description: '',
-  sort_order: 100,
-  is_featured: true,
   published: true,
 };
+
+function toLiveServicePayload(validated) {
+  return {
+    name: validated.name,
+    slug: validated.slug,
+    description: validated.description,
+    price: validated.price,
+    price_label: validated.price_label,
+    features: validated.features,
+    image_url: validated.image_url,
+    seo_title: validated.seo_title,
+    seo_description: validated.seo_description,
+    published: validated.published,
+  };
+}
 
 function ServicesManagerInner() {
   const [services, setServices] = useState([]);
@@ -48,12 +51,14 @@ function ServicesManagerInner() {
     setError('');
     const { data, error: fetchError } = await supabase
       .from('services')
-      .select('*')
-      .order('sort_order', { ascending: true })
+      .select(
+        'id, name, slug, description, price, price_label, features, image_url, seo_title, seo_description, published, created_at, updated_at'
+      )
+      .order('created_at', { ascending: true })
       .order('name', { ascending: true });
 
     if (fetchError) {
-      setError('Could not load services. Check your administrator profile role and RLS policies.');
+      setError(`Could not load services: ${fetchError.message}`);
       setLoading(false);
       return;
     }
@@ -66,7 +71,7 @@ function ServicesManagerInner() {
   }, []);
 
   const openNew = () => {
-    setForm({ ...EMPTY_FORM, sort_order: (services.length + 1) * 10 });
+    setForm({ ...EMPTY_FORM });
     setFieldErrors({});
     setSlugTouched(false);
     setFeedback('');
@@ -78,23 +83,13 @@ function ServicesManagerInner() {
       id: service.id,
       name: service.name || '',
       slug: service.slug || '',
-      category: service.category || 'Mechanical',
       description: service.description || '',
-      full_description: service.full_description || '',
       price: service.price ?? '',
       price_label: service.price_label || '',
-      duration_label: service.duration_label || '',
       featuresText: Array.isArray(service.features) ? service.features.join('\n') : '',
-      processStepsText: Array.isArray(service.process_steps) ? service.process_steps.join('\n') : '',
-      important_notes: service.important_notes || '',
-      image_key: service.image_key || 'full-car-service',
       image_url: service.image_url || '',
-      image_alt: service.image_alt || '',
-      storage_path: service.storage_path || '',
       seo_title: service.seo_title || '',
       seo_description: service.seo_description || '',
-      sort_order: service.sort_order ?? 100,
-      is_featured: Boolean(service.is_featured),
       published: Boolean(service.published),
     });
     setFieldErrors({});
@@ -152,7 +147,6 @@ function ServicesManagerInner() {
         setForm((prev) => ({
           ...prev,
           image_url: urlData.publicUrl,
-          storage_path: storagePath,
         }));
         setFeedback('Service image uploaded to service-images bucket. Click Save Service to apply.');
       }
@@ -173,10 +167,11 @@ function ServicesManagerInner() {
       return;
     }
 
+    const payload = toLiveServicePayload(result.data);
     setSaving(true);
     const query = form.id
-      ? supabase.from('services').update(result.data).eq('id', form.id)
-      : supabase.from('services').insert([result.data]);
+      ? supabase.from('services').update(payload).eq('id', form.id)
+      : supabase.from('services').insert([payload]);
 
     const { error: saveError } = await query;
     setSaving(false);
@@ -218,8 +213,9 @@ function ServicesManagerInner() {
       setError(`Could not delete service: ${delError.message}`);
       return;
     }
-    if (service.storage_path) {
-      await supabase.storage.from('service-images').remove([service.storage_path]);
+    const storagePath = extractStoragePath(service.image_url, 'service-images');
+    if (storagePath) {
+      await supabase.storage.from('service-images').remove([storagePath]);
     }
     setFeedback(`Deleted "${service.name}".`);
     await loadServices();
@@ -229,7 +225,10 @@ function ServicesManagerInner() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-ink-secondary max-w-2xl">
-          Add, edit, price, upload images to the <code className="bg-canvas px-1 border border-border text-xs">service-images</code> bucket, manage SEO fields, publish/unpublish, and delete services. Trigger a Vercel redeploy to regenerate static HTML pages.
+          Add, edit, price, upload images to the{' '}
+          <code className="bg-canvas px-1 border border-border text-xs">service-images</code>{' '}
+          bucket, manage SEO fields, publish/unpublish, and delete services in{' '}
+          <code className="bg-canvas px-1 border border-border text-xs">public.services</code>.
         </p>
         {!editing && (
           <button type="button" onClick={openNew} className="btn-primary">
@@ -274,70 +273,42 @@ function ServicesManagerInner() {
             </div>
 
             <div>
-              <label htmlFor="svc-category" className="field-label">Category</label>
-              <select id="svc-category" name="category" value={form.category} onChange={handleField} className="field-input">
-                {SERVICE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="svc-price" className="field-label">Price (₹)</label>
-                <input
-                  id="svc-price"
-                  name="price"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.price}
-                  onChange={handleField}
-                  placeholder="Blank = inspection"
-                  className="field-input tabular-nums"
-                />
-                {fieldErrors.price && <p className="text-xs text-brand mt-1">{fieldErrors.price}</p>}
-              </div>
-              <div>
-                <label htmlFor="svc-order" className="field-label">Sort Order</label>
-                <input id="svc-order" name="sort_order" type="number" min="0" value={form.sort_order} onChange={handleField} className="field-input tabular-nums" />
-              </div>
+              <label htmlFor="svc-price" className="field-label">Price (₹)</label>
+              <input
+                id="svc-price"
+                name="price"
+                type="number"
+                min="0"
+                step="1"
+                value={form.price}
+                onChange={handleField}
+                placeholder="Blank = Get a Free Estimate / inspection"
+                className="field-input tabular-nums"
+              />
+              {fieldErrors.price && <p className="text-xs text-brand mt-1">{fieldErrors.price}</p>}
             </div>
 
             <div>
               <label htmlFor="svc-price-label" className="field-label">Price Label</label>
-              <input id="svc-price-label" name="price_label" value={form.price_label} onChange={handleField} placeholder="Starting from / Price on inspection" className="field-input" />
-            </div>
-
-            <div>
-              <label htmlFor="svc-duration" className="field-label">Typical Duration</label>
-              <input id="svc-duration" name="duration_label" value={form.duration_label} onChange={handleField} placeholder="e.g. 1.5 to 3 hours" className="field-input" />
+              <input
+                id="svc-price-label"
+                name="price_label"
+                value={form.price_label}
+                onChange={handleField}
+                placeholder="Starting from / Price: Get a Free Estimate"
+                className="field-input"
+              />
             </div>
 
             <div className="md:col-span-2">
               <label htmlFor="svc-desc" className="field-label">Description *</label>
-              <textarea id="svc-desc" name="description" rows={2} value={form.description} onChange={handleField} className="field-input" />
+              <textarea id="svc-desc" name="description" rows={3} value={form.description} onChange={handleField} className="field-input" />
               {fieldErrors.description && <p className="text-xs text-brand mt-1">{fieldErrors.description}</p>}
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="svc-full" className="field-label">Full Description (separate paragraphs with a blank line)</label>
-              <textarea id="svc-full" name="full_description" rows={4} value={form.full_description} onChange={handleField} className="field-input" />
-            </div>
-
-            <div>
               <label htmlFor="svc-features" className="field-label">Features (one per line)</label>
-              <textarea id="svc-features" name="featuresText" rows={5} value={form.featuresText} onChange={handleField} className="field-input text-sm" />
-            </div>
-
-            <div>
-              <label htmlFor="svc-steps" className="field-label">Workshop Process Steps (one per line)</label>
-              <textarea id="svc-steps" name="processStepsText" rows={5} value={form.processStepsText} onChange={handleField} className="field-input text-sm" />
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="svc-notes" className="field-label">Important Notes / Transparency Disclaimer</label>
-              <textarea id="svc-notes" name="important_notes" rows={2} value={form.important_notes} onChange={handleField} className="field-input text-sm" />
+              <textarea id="svc-features" name="featuresText" rows={6} value={form.featuresText} onChange={handleField} className="field-input text-sm" />
             </div>
           </div>
 
@@ -365,36 +336,22 @@ function ServicesManagerInner() {
                   <input id="svc-img-url" name="image_url" type="url" value={form.image_url} onChange={handleField} placeholder="https://..." className="field-input text-sm" />
                   {fieldErrors.image_url && <p className="text-xs text-brand mt-1">{fieldErrors.image_url}</p>}
                 </div>
-
-                <div>
-                  <label htmlFor="svc-img-key" className="field-label">Fallback Built-in Photo</label>
-                  <select id="svc-img-key" name="image_key" value={form.image_key} onChange={handleField} className="field-input text-sm">
-                    {IMAGE_KEY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="svc-img-alt" className="field-label">Image Alt Text</label>
-                  <input id="svc-img-alt" name="image_alt" value={form.image_alt} onChange={handleField} className="field-input text-sm" />
-                </div>
               </div>
 
               <div>
                 {form.image_url ? (
                   <div className="border border-border bg-surface">
-                    <img src={form.image_url} alt={form.image_alt || form.name} className="w-full aspect-[4/3] object-cover" />
+                    <img src={form.image_url} alt={form.name} className="w-full aspect-[4/3] object-cover" />
                     <div className="p-2 flex justify-between items-center text-xs bg-canvas border-t border-border">
                       <span className="text-ink-muted">Uploaded image preview</span>
-                      <button type="button" onClick={() => setForm((p) => ({ ...p, image_url: '', storage_path: '' }))} className="text-brand font-semibold cursor-pointer">
+                      <button type="button" onClick={() => setForm((p) => ({ ...p, image_url: '' }))} className="text-brand font-semibold cursor-pointer">
                         Clear URL
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="border border-dashed border-border-strong bg-surface p-8 text-center text-xs text-ink-muted">
-                    No uploaded photo set. Using fallback built-in workshop image.
+                    No uploaded photo set. Public pages will fall back to the built-in workshop image if available.
                   </div>
                 )}
               </div>
@@ -422,10 +379,6 @@ function ServicesManagerInner() {
               <input type="checkbox" name="published" checked={form.published} onChange={handleField} className="w-4 h-4 accent-[#b91c1c]" />
               Published (visible on public website)
             </label>
-            <label className="inline-flex items-center gap-2 text-sm font-medium text-ink cursor-pointer">
-              <input type="checkbox" name="is_featured" checked={form.is_featured} onChange={handleField} className="w-4 h-4 accent-[#b91c1c]" />
-              Featured on homepage
-            </label>
           </div>
 
           <div className="flex items-center gap-3">
@@ -441,10 +394,9 @@ function ServicesManagerInner() {
         <div className="p-8 bg-canvas border border-border text-sm text-ink-muted">Loading services...</div>
       ) : (
         <div className="overflow-x-auto bg-canvas border border-border">
-          <table className="w-full text-left border-collapse min-w-[700px]">
+          <table className="w-full text-left border-collapse min-w-[660px]">
             <thead>
               <tr className="border-b-2 border-ink bg-surface text-xs font-display uppercase tracking-[0.07em] text-ink">
-                <th className="px-4 py-3">Order</th>
                 <th className="px-4 py-3">Service</th>
                 <th className="px-4 py-3">Price</th>
                 <th className="px-4 py-3">Status</th>
@@ -456,11 +408,10 @@ function ServicesManagerInner() {
                 const price = formatPriceMeta(service);
                 return (
                   <tr key={service.id} className="hover:bg-surface/60">
-                    <td className="px-4 py-3.5 tabular-nums text-ink-muted">{service.sort_order}</td>
                     <td className="px-4 py-3.5">
                       <p className="font-semibold text-ink">{service.name}</p>
                       <p className="text-xs text-ink-muted">
-                        {service.category} &bull; {service.slug === 'car-denting-painting' ? '/car-denting-painting-gohana' : `/services/${service.slug}`}
+                        {service.slug === 'car-denting-painting' ? '/car-denting-painting-gohana' : `/services/${service.slug}`}
                       </p>
                     </td>
                     <td className="px-4 py-3.5 font-display font-bold text-ink tabular-nums">
@@ -493,8 +444,8 @@ function ServicesManagerInner() {
               })}
               {services.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-ink-muted">
-                    No services found. Click &ldquo;Add Service&rdquo; to create your first entry.
+                  <td colSpan={4} className="px-4 py-8 text-center text-ink-muted">
+                    No services found in <code className="bg-surface px-1 border border-border text-xs">public.services</code> yet. Click &ldquo;Add Service&rdquo; to create your first entry.
                   </td>
                 </tr>
               )}
