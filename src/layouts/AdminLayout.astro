@@ -1,0 +1,22 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+const {
+  title = 'Admin Dashboard | Mahadev Mechanical Car Garage',
+  description = 'Protected workshop administration portal.',
+  canonicalPath = '/admin',
+} = Astro.props;
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath={canonicalPath}
+  noindex={true}
+>
+  <div class="min-h-screen bg-surface flex flex-col">
+    <main id="main-content" class="flex-1">
+      <slot />
+    </main>
+  </div>
+</BaseLayout>

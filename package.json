@@ -1,0 +1,25 @@
+{
+  "name": "mahadev-mechanical-car-garage",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.11",
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource/archivo": "^5.2.5",
+    "@fontsource/ibm-plex-sans": "^5.2.5",
+    "@supabase/supabase-js": "^2.121.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.3.5"
+  }
+}

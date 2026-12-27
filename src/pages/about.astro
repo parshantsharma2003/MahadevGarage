@@ -1,0 +1,170 @@
+---
+import { Picture } from 'astro:assets';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Icons from '../components/Icons.astro';
+import { getPublishedServices, getSiteSettings } from '../lib/publicData.js';
+import { resolveLocalImage } from '../lib/media.js';
+import { NEARBY_AREAS } from '../data/business.js';
+
+const [settings, services] = await Promise.all([
+  getSiteSettings(),
+  getPublishedServices(),
+]);
+
+const exteriorImage = resolveLocalImage('workshop-exterior');
+const heroImage = resolveLocalImage('hero-workshop');
+
+const principles = [
+  {
+    title: 'Inspection Before Parts Replacement',
+    text: 'Whether a car arrives with weak AC cooling or overdue servicing, we check filters, fluids, pressure readings, and belts before suggesting replacements.',
+  },
+  {
+    title: 'Upfront Starting Prices',
+    text: 'Routine services list transparent starting rates. If SUV oil capacity, synthetic oil, or worn mechanical parts change the quote, we confirm before proceeding.',
+  },
+  {
+    title: 'No Unsupported Claims',
+    text: 'Processes such as engine carbon cleaning are explained honestly as preventive maintenance—not miracle fixes or guaranteed fuel-mileage promises.',
+  },
+  {
+    title: 'Clean Bays & Handover',
+    text: 'Sweet-water washing, careful drying, and clean interior finishing ensure your car leaves tidy after both mechanical work and detailing.',
+  },
+];
+---
+
+<PublicLayout
+  title="About Our Car Garage in Gohana | Mahadev Mechanical Car Garage"
+  description="Meet Mahadev Mechanical Car Garage, an independent car mechanic near JK Garden, Gohana-Panipat Road offering servicing, AC repair, washing, and detailing."
+  canonicalPath="/about"
+  ogImage={exteriorImage.src}
+  settings={settings}
+  services={services}
+>
+  <section class="bg-surface border-b border-border py-10 lg:py-14">
+    <div class="container-site">
+      <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'About', href: '/about' }]} />
+      <div class="max-w-3xl">
+        <p class="eyebrow">About the Workshop</p>
+        <h1 class="mt-3 text-3xl sm:text-5xl font-bold text-ink">
+          Practical automotive servicing built on clear work and fair communication.
+        </h1>
+        <p class="mt-5 text-[1rem] text-ink-secondary leading-relaxed">
+          Located near JK Garden on Gohana-Panipat Road, Mahadev Mechanical Car Garage serves everyday car owners looking for dependable routine maintenance, accurate AC servicing, sweet-water foam washing, and honest detailing—without dealership markups or guesswork.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad bg-canvas border-b border-border">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <div class="lg:col-span-7">
+          <div class="border border-border bg-surface">
+            <Picture
+              src={exteriorImage}
+              formats={['avif', 'webp']}
+              widths={[640, 1024, 1280]}
+              sizes="(min-width: 1024px) 680px, 100vw"
+              alt="Daytime exterior view of Mahadev Mechanical Car Garage along Gohana-Panipat Road"
+              loading="eager"
+              decoding="async"
+              class="w-full aspect-[16/10] object-cover"
+            />
+          </div>
+          <p class="mt-3 text-xs text-ink-muted">
+            Accessible workshop bays along Gohana-Panipat Road near JK Garden, Gohana, Haryana.
+          </p>
+        </div>
+
+        <div class="lg:col-span-5 space-y-5">
+          <h2 class="text-2xl sm:text-3xl font-bold text-ink">
+            Independent workshop serving Gohana &amp; nearby towns
+          </h2>
+          <p class="text-[0.95rem] text-ink-secondary leading-relaxed">
+            Our workshop brings essential car care under one roof: scheduled oil and filter servicing, non-dismantling intake decarbonization with Japanese-technology equipment, AC leak testing and gas recharge, sweet-water foam washing, and interior-exterior detailing.
+          </p>
+          <p class="text-[0.95rem] text-ink-secondary leading-relaxed">
+            Because dust, hard water, and high summer temperatures take a steady toll on cars in Haryana, we focus on preventive fundamentals—clean condensers, timely filter changes, proper oil specification, and sweet-water washing to reduce mineral spotting.
+          </p>
+
+          <div class="pt-4 border-t border-border">
+            <h3 class="text-xs font-display font-semibold uppercase tracking-[0.1em] text-ink-muted mb-3">
+              Local Areas Served
+            </h3>
+            <div class="flex flex-wrap gap-2">
+              {NEARBY_AREAS.map((area) => (
+                <span class="px-3 py-1 bg-surface border border-border text-[0.8125rem] font-medium text-ink">
+                  {area}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad bg-surface border-b border-border" aria-labelledby="principles-heading">
+    <div class="container-site">
+      <div class="max-w-xl mb-10">
+        <p class="eyebrow">Workshop Standards</p>
+        <h2 id="principles-heading" class="mt-3 text-3xl font-bold text-ink">
+          How we approach every car
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 border-t border-l border-border">
+        {principles.map((item, idx) => (
+          <div class="p-7 border-r border-b border-border bg-canvas">
+            <span class="font-display text-xs font-bold text-brand tabular-nums">
+              0{idx + 1}
+            </span>
+            <h3 class="mt-3 text-xl font-bold text-ink">{item.title}</h3>
+            <p class="mt-2.5 text-[0.9375rem] text-ink-secondary leading-relaxed">
+              {item.text}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad bg-canvas">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-border bg-surface p-6 sm:p-10">
+        <div class="lg:col-span-5">
+          <Picture
+            src={heroImage}
+            formats={['avif', 'webp']}
+            widths={[480, 760]}
+            sizes="(min-width: 1024px) 440px, 100vw"
+            alt="Mechanic inspecting a sedan engine inside the workshop bay"
+            loading="lazy"
+            decoding="async"
+            class="w-full aspect-[16/10] object-cover border border-border"
+          />
+        </div>
+        <div class="lg:col-span-7">
+          <h2 class="text-2xl sm:text-3xl font-bold text-ink">
+            Need a routine service or AC check?
+          </h2>
+          <p class="mt-3 text-[0.95rem] text-ink-secondary max-w-xl">
+            Browse our full list of services and starting prices, or send a quick enquiry with your car model and preferred day.
+          </p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a href="/contact#enquiry-form" class="btn-primary">
+              Send Service Enquiry
+              <Icons name="arrow-right" class="w-4 h-4" />
+            </a>
+            <a href="/services" class="btn-secondary">
+              Explore Services
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

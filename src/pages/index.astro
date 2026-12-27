@@ -1,0 +1,549 @@
+---
+import { Picture } from 'astro:assets';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Icons from '../components/Icons.astro';
+import ReviewsSection from '../components/ReviewsSection.astro';
+import EnquiryForm from '../components/EnquiryForm.jsx';
+import { getPublishedReviews, getPublishedServices, getSiteSettings } from '../lib/publicData.js';
+import { buildTelHref, buildWhatsAppHref, formatDisplayTime, formatPriceMeta } from '../lib/format.js';
+import { resolveLocalImage } from '../lib/media.js';
+import { REAL_GALLERY_ITEMS } from '../lib/realGallery.js';
+import { getServiceUrl, NEARBY_AREAS } from '../data/business.js';
+
+const [settings, services, reviews] = await Promise.all([
+  getSiteSettings(),
+  getPublishedServices(),
+  getPublishedReviews(),
+]);
+
+const heroImage = resolveLocalImage('hero-workshop');
+const exteriorImage = resolveLocalImage('workshop-exterior');
+const carbonImage = resolveLocalImage('engine-carbon-cleaning');
+const fullServiceImage = resolveLocalImage('full-car-service');
+const washImage = resolveLocalImage('car-washing');
+const acImage = resolveLocalImage('car-ac-service');
+const detailImage = resolveLocalImage('car-detailing');
+
+const telHref = buildTelHref(settings.phone);
+const whatsappHref = buildWhatsAppHref(
+  settings.whatsapp,
+  'Hello Mahadev Mechanical Car Garage, I would like to enquire about car servicing in Gohana.'
+);
+
+const callCtaHref = telHref || '/contact#enquiry-form';
+const whatsappCtaHref = whatsappHref || '/contact#enquiry-form';
+
+const carbonService = services.find((s) => s.slug === 'engine-carbon-cleaning');
+const fullService = services.find((s) => s.slug === 'full-car-service');
+
+const whyChooseItems = [
+  {
+    num: '01',
+    title: 'Japanese-technology engine carbon cleaning equipment',
+    text: 'Non-dismantling intake decarbonization performed as part of scheduled maintenance using dedicated equipment.',
+  },
+  {
+    num: '02',
+    title: 'Complete vehicle care',
+    text: 'Routine oil and filter service, fluid checks, cooling system upkeep, washing, and detailing in one workshop.',
+  },
+  {
+    num: '03',
+    title: 'AC servicing equipment',
+    text: 'Manifold pressure readings, leak testing, condenser cleaning, cabin filter inspection, and temperature checks.',
+  },
+  {
+    num: '04',
+    title: 'Professional washing and detailing',
+    text: 'Sweet-water foam wash, interior vacuuming, steam cleaning where applicable, rubbing, polishing, and compound care.',
+  },
+  {
+    num: '05',
+    title: 'Convenient Gohana location',
+    text: 'Easy drive-in access near JK Garden on Gohana-Panipat Road for drivers from Gohana and nearby towns.',
+  },
+];
+
+const previewPhotos = [
+  REAL_GALLERY_ITEMS.find((p) => p.id === 'real-scorpio-wide-front'),
+  REAL_GALLERY_ITEMS.find((p) => p.id === 'real-ac-gas-machine'),
+  REAL_GALLERY_ITEMS.find((p) => p.id === 'real-hho-carbon-machine'),
+  REAL_GALLERY_ITEMS.find((p) => p.id === 'real-vw-polo-front'),
+].filter(Boolean);
+---
+
+<PublicLayout
+  title="Car Service & Garage in Gohana | Mahadev Mechanical Car Garage"
+  description="Car mechanic near JK Garden, Gohana-Panipat Road. Full car service from ₹3,499, AC service from ₹999, car washing from ₹150, detailing and engine carbon cleaning."
+  canonicalPath="/"
+  ogImage={heroImage.src}
+  settings={settings}
+  services={services}
+>
+  <!-- 1. Editorial Split Hero -->
+  <section class="bg-canvas border-b border-border">
+    <div class="container-site py-10 lg:py-16">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div class="lg:col-span-6">
+          <p class="eyebrow">Gohana, Haryana &bull; Near JK Garden</p>
+          <h1 class="mt-4 text-[2.2rem] sm:text-[2.85rem] lg:text-[3.2rem] font-bold tracking-[-0.03em] leading-[1.06] text-ink">
+            Reliable Car Service &amp; Repair in Gohana
+          </h1>
+          <p class="mt-5 text-[1rem] sm:text-[1.0625rem] text-ink-secondary max-w-xl leading-relaxed">
+            Complete car servicing, AC repair, washing and detailing with professional equipment and experienced care.
+          </p>
+
+          <div class="mt-7 flex flex-wrap items-center gap-3">
+            <a
+              href={callCtaHref}
+              class="btn-primary"
+              aria-label={telHref ? `Call Now at ${settings.phone}` : 'Call Now — open contact options'}
+            >
+              <Icons name="phone" class="w-4 h-4" />
+              <span>Call Now</span>
+            </a>
+            <a
+              href={whatsappCtaHref}
+              target={whatsappHref ? '_blank' : undefined}
+              rel={whatsappHref ? 'noopener noreferrer' : undefined}
+              class="btn-secondary"
+              aria-label={whatsappHref ? 'WhatsApp Us' : 'WhatsApp Us — open enquiry form'}
+            >
+              <Icons name="whatsapp" class="w-4 h-4 text-brand" />
+              <span>WhatsApp Us</span>
+            </a>
+          </div>
+
+          <div class="mt-7 pt-6 border-t border-border flex flex-wrap gap-x-8 gap-y-3 text-[0.875rem]">
+            <div>
+              <span class="block text-[0.7rem] font-display uppercase tracking-[0.1em] text-ink-muted">Full Service</span>
+              <span class="font-display font-bold text-ink tabular-nums">Starting ₹3,499</span>
+            </div>
+            <div>
+              <span class="block text-[0.7rem] font-display uppercase tracking-[0.1em] text-ink-muted">AC Service</span>
+              <span class="font-display font-bold text-ink tabular-nums">Starting ₹999</span>
+            </div>
+            <div>
+              <span class="block text-[0.7rem] font-display uppercase tracking-[0.1em] text-ink-muted">Car Washing</span>
+              <span class="font-display font-bold text-ink tabular-nums">Starting ₹150</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6">
+          <div class="relative border border-border bg-surface">
+            <div class="h-1 bg-brand w-24" aria-hidden="true"></div>
+            <Picture
+              src={heroImage}
+              formats={['avif', 'webp']}
+              widths={[640, 960, 1280]}
+              sizes="(min-width: 1024px) 580px, 100vw"
+              alt="Mechanic inspecting a silver sedan on a hydraulic lift inside a clean automotive workshop bay"
+              loading="eager"
+              fetchpriority="high"
+              decoding="async"
+              class="w-full aspect-[16/10] object-cover"
+            />
+            <div class="px-4 py-3 bg-canvas border-t border-border flex items-center justify-between gap-4 text-[0.8125rem]">
+              <span class="text-ink-secondary inline-flex items-center gap-2">
+                <Icons name="map-pin" class="w-3.5 h-3.5 text-brand shrink-0" />
+                {settings.landmark || 'Near JK Garden, Gohana-Panipat Road'}
+              </span>
+              <a
+                href={settings.maps_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-display font-semibold text-ink hover:text-brand no-underline shrink-0 inline-flex items-center gap-1"
+              >
+                Directions
+                <Icons name="arrow-up-right" class="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Services Ledger -->
+  <section class="section-pad bg-surface border-b border-border" aria-labelledby="services-heading">
+    <div class="container-site">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        <div class="max-w-xl">
+          <p class="eyebrow">Our Services</p>
+          <h2 id="services-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+            Services &amp; Starting Prices
+          </h2>
+          <p class="mt-3 text-[0.95rem] text-ink-secondary">
+            Listed rates are starting prices for standard passenger cars. Final estimates depend on vehicle segment, oil grade, and inspection findings.
+          </p>
+        </div>
+        <a href="/services" class="btn-secondary shrink-0">
+          Compare All Services
+          <Icons name="arrow-right" class="w-4 h-4" />
+        </a>
+      </div>
+
+      <div class="bg-canvas border border-border divide-y divide-border">
+        {services.map((service, index) => {
+          const price = formatPriceMeta(service);
+          return (
+            <article class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 p-6 sm:p-7 items-center hover:bg-surface/60 transition-colors">
+              <div class="md:col-span-1 text-[0.8125rem] font-display font-semibold text-ink-muted tabular-nums self-start pt-0.5">
+                {String(index + 1).padStart(2, '0')}
+              </div>
+
+              <div class="md:col-span-6">
+                <p class="text-[0.6875rem] font-display font-semibold uppercase tracking-[0.1em] text-brand">
+                  {service.category}
+                </p>
+                <h3 class="mt-1 text-xl sm:text-[1.35rem] font-bold text-ink">
+                  <a href={getServiceUrl(service.slug)} class="no-underline hover:text-brand transition-colors">
+                    {service.name}
+                  </a>
+                </h3>
+                <p class="mt-2 text-[0.92rem] text-ink-secondary leading-relaxed max-w-xl">
+                  {service.description}
+                </p>
+              </div>
+
+              <div class="md:col-span-2 md:text-right">
+                <span class="block text-[0.6875rem] font-display uppercase tracking-[0.09em] text-ink-muted">
+                  {price.hasNumericPrice ? 'Starting' : 'Price'}
+                </span>
+                <span class="block mt-0.5 font-display font-bold text-[1.15rem] text-ink tabular-nums leading-tight">
+                  {price.value}
+                </span>
+              </div>
+
+              <div class="md:col-span-3 flex flex-wrap md:justify-end items-center gap-3 pt-1 md:pt-0">
+                <a
+                  href={getServiceUrl(service.slug)}
+                  class="inline-flex items-center gap-1 font-display font-semibold text-[0.8125rem] text-ink hover:text-brand no-underline border-b border-ink hover:border-brand pb-0.5"
+                >
+                  Learn More
+                  <Icons name="arrow-right" class="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href={
+                    service.slug === 'car-denting-painting'
+                      ? '/car-denting-painting-gohana#request-quote'
+                      : `/contact?service=${service.slug}#enquiry-form`
+                  }
+                  class="btn-primary py-2 px-3.5 text-[0.8rem]"
+                >
+                  {service.slug === 'car-denting-painting' ? 'Request a Quote' : 'Enquire Now'}
+                </a>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Why Choose Us -->
+  <section class="section-pad bg-canvas border-b border-border" aria-labelledby="why-choose-heading">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div class="lg:col-span-4">
+          <p class="eyebrow">Why Choose Us</p>
+          <h2 id="why-choose-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+            Practical care, proper equipment, clear answers.
+          </h2>
+          <p class="mt-4 text-[0.95rem] text-ink-secondary leading-relaxed">
+            Every vehicle is inspected before work begins. We explain what needs attention today and what can wait—without exaggerated claims.
+          </p>
+          <a href="/about" class="mt-6 btn-secondary">
+            About the Workshop
+          </a>
+        </div>
+
+        <div class="lg:col-span-8 border-t border-l border-border grid grid-cols-1 sm:grid-cols-2">
+          {whyChooseItems.map((item, idx) => (
+            <div class={`p-6 border-r border-b border-border bg-canvas ${idx === whyChooseItems.length - 1 ? 'sm:col-span-2 bg-surface/60' : ''}`}>
+              <span class="font-display text-xs font-bold tracking-[0.1em] text-brand tabular-nums">
+                {item.num}
+              </span>
+              <h3 class="mt-2.5 text-[1.075rem] font-bold text-ink leading-snug">
+                {item.title}
+              </h3>
+              <p class="mt-2 text-[0.875rem] text-ink-secondary leading-relaxed">
+                {item.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Workshop Introduction -->
+  <section class="section-pad bg-surface border-b border-border" aria-labelledby="intro-heading">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        <div class="lg:col-span-6">
+          <div class="border border-border bg-canvas">
+            <Picture
+              src={exteriorImage}
+              formats={['avif', 'webp']}
+              widths={[640, 960, 1280]}
+              sizes="(min-width: 1024px) 580px, 100vw"
+              alt="Daytime exterior view of an independent mechanical car garage bay along Gohana-Panipat Road"
+              loading="lazy"
+              decoding="async"
+              class="w-full aspect-[16/10] object-cover"
+            />
+          </div>
+          <p class="mt-2 text-xs text-ink-muted">
+            Representative preview image — replace with genuine workshop photography via Gallery management.
+          </p>
+        </div>
+
+        <div class="lg:col-span-6">
+          <p class="eyebrow">Workshop Introduction</p>
+          <h2 id="intro-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+            Welcome to Mahadev Mechanical Car Garage
+          </h2>
+          <p class="mt-4 text-[0.97rem] text-ink-secondary leading-relaxed">
+            Located near JK Garden on Gohana-Panipat Road, our independent garage handles the everyday mechanical, cooling, and cleaning needs of local car owners. Whether your vehicle is due for a scheduled oil and filter service, losing AC cooling in summer heat, or ready for a sweet-water foam wash and deep interior clean, you can get straightforward work done in one place.
+          </p>
+          <p class="mt-3 text-[0.97rem] text-ink-secondary leading-relaxed">
+            We also offer non-dismantling engine carbon cleaning using Japanese-technology equipment and explain honestly what routine maintenance can and cannot solve.
+          </p>
+
+          {fullService && (
+            <ul class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5 border-t border-border pt-5 text-[0.875rem] text-ink">
+              {fullService.features.map((feat) => (
+                <li class="flex items-start gap-2.5">
+                  <Icons name="check" class="w-4 h-4 text-brand shrink-0 mt-0.5" />
+                  <span>{feat}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Major Popular Service Feature: Full Car Service Combo -->
+  {fullService && (
+    <section class="section-pad bg-canvas border-b border-border" aria-labelledby="full-service-spotlight-heading">
+      <div class="container-site">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div class="lg:col-span-6 order-2 lg:order-1">
+            <p class="eyebrow">Major Popular Service &bull; Mechanical</p>
+            <h2 id="full-service-spotlight-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+              Full Car Service Combo in Gohana
+            </h2>
+            <p class="mt-4 text-[0.95rem] text-ink-secondary leading-relaxed">
+              Our most popular complete care package: engine carbon cleaning using Japanese-technology equipment, engine oil replacement, oil/air/AC filters, brake oil and coolant top-up, and full interior and exterior cleaning.
+            </p>
+            <p class="mt-4 inline-block px-3.5 py-2 bg-surface border border-border border-l-3 border-l-brand font-display font-bold text-ink text-sm tabular-nums">
+              Starting from ₹3,499
+            </p>
+
+            <div class="mt-6 flex flex-wrap gap-3">
+              <a href="/contact?service=full-car-service#enquiry-form" class="btn-primary">
+                Book Service Combo
+              </a>
+              <a href="/services/full-car-service" class="btn-secondary">
+                Explore Full Service
+                <Icons name="arrow-right" class="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 order-1 lg:order-2">
+            <div class="border border-border bg-surface">
+              <Picture
+                src={fullServiceImage}
+                formats={['avif', 'webp']}
+                widths={[640, 960]}
+                sizes="(min-width: 1024px) 580px, 100vw"
+                alt="Fresh amber engine oil poured into a passenger car during the Full Car Service Combo"
+                loading="lazy"
+                decoding="async"
+                class="w-full aspect-[4/3] object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- 5. Honest Engine Carbon Cleaning Spotlight -->
+  <section class="section-pad bg-dark text-dark-text border-b border-dark-border" aria-labelledby="carbon-heading">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        <div class="lg:col-span-6">
+          <div class="border border-dark-border bg-dark-surface">
+            <Picture
+              src={carbonImage}
+              formats={['avif', 'webp']}
+              widths={[640, 960]}
+              sizes="(min-width: 1024px) 580px, 100vw"
+              alt="Compact white and grey engine carbon cleaning unit connected beside an open-hood sedan"
+              loading="lazy"
+              decoding="async"
+              class="w-full aspect-[4/3] object-cover"
+            />
+          </div>
+        </div>
+
+        <div class="lg:col-span-6">
+          <p class="eyebrow text-[#ef4444]">Japanese-Technology Equipment</p>
+          <h2 id="carbon-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-white">
+            Engine Carbon Cleaning, explained plainly.
+          </h2>
+          <p class="mt-4 text-[0.95rem] text-dark-muted leading-relaxed">
+            During regular stop-and-go driving, soft carbon deposits gradually build up along intake valves and combustion surfaces. Our non-dismantling cleaning unit introduces a controlled gas stream through the air intake while the engine idles at operating temperature.
+          </p>
+
+          <div class="mt-6 p-5 bg-dark-surface border border-dark-border border-l-2 border-l-brand">
+            <h3 class="font-display text-sm font-semibold uppercase tracking-[0.08em] text-white">
+              What to expect honestly
+            </h3>
+            <p class="mt-2 text-[0.875rem] text-dark-muted leading-relaxed">
+              This is a preventive maintenance procedure—not a mechanical repair. We do not promise guaranteed mileage increases or fixed horsepower gains. Outcomes vary by vehicle age, fuel quality, and existing deposit levels.
+            </p>
+          </div>
+
+          <div class="mt-7 flex flex-wrap gap-3">
+            <a href={carbonService ? `/services/${carbonService.slug}` : '/services'} class="btn-primary">
+              Learn More
+            </a>
+            <a href="/contact?service=engine-carbon-cleaning#enquiry-form" class="btn-ghost-light">
+              Enquire Now
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Gallery Preview Strip (clearly labeled temporary preview) -->
+  <section class="section-pad bg-canvas border-b border-border" aria-labelledby="gallery-preview-heading">
+    <div class="container-site">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <p class="eyebrow">Workshop Gallery</p>
+          <h2 id="gallery-preview-heading" class="mt-3 text-3xl font-bold text-ink">
+            Service Bays &amp; Equipment
+          </h2>
+          <p class="mt-2 text-sm text-ink-secondary">
+            Real photographs from Mahadev Mechanical Car Garage on Gohana-Panipat Road.
+          </p>
+        </div>
+        <a href="/gallery" class="btn-secondary shrink-0">
+          View All {REAL_GALLERY_ITEMS.length} Photos
+          <Icons name="arrow-right" class="w-4 h-4" />
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {previewPhotos.map((photo) => (
+          <a href="/gallery" class="group block border border-border bg-surface no-underline">
+            <div class="overflow-hidden aspect-[4/3]">
+              <Picture
+                src={photo.asset}
+                formats={['avif', 'webp']}
+                widths={[400, 640]}
+                sizes="(min-width: 1024px) 280px, (min-width: 640px) 50vw, 100vw"
+                alt={photo.alt_text}
+                loading="lazy"
+                decoding="async"
+                class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+            </div>
+            <div class="px-3.5 py-2.5 bg-canvas border-t border-border">
+              <span class="font-display font-semibold text-[0.8125rem] text-ink group-hover:text-brand">
+                {photo.title}
+              </span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Verified Customer Reviews (zero fake testimonials) -->
+  <ReviewsSection reviews={reviews} settings={settings} />
+
+  <!-- 8. Location & Service Enquiry -->
+  <section class="section-pad bg-canvas border-t border-border" aria-labelledby="location-heading">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <div class="lg:col-span-5">
+          <p class="eyebrow">Location &amp; Contact</p>
+          <h2 id="location-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+            Visit Our Gohana Workshop
+          </h2>
+
+          <address class="not-italic mt-5 p-5 bg-surface border border-border border-l-4 border-l-brand">
+            <p class="font-display font-bold text-lg text-ink">
+              Mahadev Mechanical Car Garage
+            </p>
+            <p class="mt-1.5 text-[0.95rem] text-ink-secondary leading-relaxed">
+              Near JK Garden, Gohana-Panipat Road, Gohana, Haryana.
+            </p>
+          </address>
+
+          <p class="mt-4 text-[0.9rem] text-ink-secondary leading-relaxed">
+            Serving drivers from {NEARBY_AREAS.join(', ')} and all nearby surrounding areas to these cities.
+          </p>
+          <p class="mt-2 text-[0.875rem] text-ink font-medium tabular-nums">
+            Opening Hours: {settings.opening_hours?.length > 0 && settings.opening_hours.every((e) => !e.closed && e.open === settings.opening_hours[0].open && e.close === settings.opening_hours[0].close)
+              ? `Daily, ${formatDisplayTime(settings.opening_hours[0].open)} – ${formatDisplayTime(settings.opening_hours[0].close)}`
+              : '9:00 AM – 7:00 PM'}
+          </p>
+
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a
+              href={settings.maps_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-primary"
+            >
+              <Icons name="map-pin" class="w-4 h-4" />
+              <span>Google Maps Directions</span>
+            </a>
+            <a
+              href={callCtaHref}
+              class="btn-secondary tabular-nums"
+              aria-label={telHref ? `Call ${settings.phone}` : 'Call workshop'}
+            >
+              <Icons name="phone" class="w-4 h-4 text-brand" />
+              <span>{telHref ? settings.phone : 'Phone'}</span>
+            </a>
+            <a
+              href={whatsappCtaHref}
+              target={whatsappHref ? '_blank' : undefined}
+              rel={whatsappHref ? 'noopener noreferrer' : undefined}
+              class="btn-secondary"
+              aria-label={whatsappHref ? 'Message on WhatsApp' : 'WhatsApp enquiry'}
+            >
+              <Icons name="whatsapp" class="w-4 h-4 text-brand" />
+              <span>WhatsApp</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7" id="quick-enquiry">
+          <h3 class="font-display font-bold text-xl text-ink mb-4">
+            Book a Service Enquiry
+          </h3>
+          <EnquiryForm
+            client:visible
+            services={services}
+            sourcePage="homepage"
+            whatsappNumber={settings.whatsapp}
+            compact={true}
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

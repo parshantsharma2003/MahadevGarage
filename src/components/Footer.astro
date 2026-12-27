@@ -1,0 +1,222 @@
+---
+import Icons from './Icons.astro';
+import { buildTelHref, buildWhatsAppHref, formatDisplayTime, isSafeHttpsUrl } from '../lib/format.js';
+import { getServiceUrl } from '../data/business.js';
+
+const { settings, services = [] } = Astro.props;
+const telHref = buildTelHref(settings?.phone);
+const whatsappHref = buildWhatsAppHref(
+  settings?.whatsapp,
+  'Hello Mahadev Mechanical Car Garage, I would like to enquire about car servicing.'
+);
+const instagramUrl = isSafeHttpsUrl(settings?.social_links?.instagram)
+  ? settings.social_links.instagram
+  : '';
+const facebookUrl = isSafeHttpsUrl(settings?.social_links?.facebook)
+  ? settings.social_links.facebook
+  : '';
+const youtubeUrl = isSafeHttpsUrl(settings?.social_links?.youtube)
+  ? settings.social_links.youtube
+  : '';
+const currentYear = new Date().getFullYear();
+const hours = Array.isArray(settings?.opening_hours) ? settings.opening_hours : [];
+---
+
+<footer class="bg-dark text-dark-text border-t-4 border-brand">
+  <div class="container-site py-14 lg:py-16">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
+      <!-- Business Identity -->
+      <div class="lg:col-span-1">
+        <a href="/" class="inline-flex items-center gap-3 no-underline">
+          <span class="w-8 h-8 bg-canvas text-ink flex items-center justify-center font-display font-bold text-base border-t-2 border-brand" aria-hidden="true">
+            M
+          </span>
+          <span class="flex flex-col leading-none">
+            <span class="font-display font-bold text-[1rem] tracking-[0.02em] text-white uppercase">
+              Mahadev
+            </span>
+            <span class="text-[0.65rem] tracking-[0.08em] text-dark-muted uppercase mt-1">
+              Mechanical Car Garage
+            </span>
+          </span>
+        </a>
+        <p class="mt-5 text-[0.875rem] leading-relaxed text-dark-muted max-w-xs">
+          Independent mechanical servicing, car AC repair, sweet-water foam washing, detailing, and engine carbon cleaning in Gohana, Haryana.
+        </p>
+        <p class="mt-4 text-[0.8125rem] text-dark-text flex items-start gap-2">
+          <Icons name="map-pin" class="w-4 h-4 text-brand shrink-0 mt-0.5" />
+          <span data-live-address>
+            {settings?.address || 'Near JK Garden, Gohana-Panipat Road, Gohana, Haryana, India'}
+          </span>
+        </p>
+      </div>
+
+      <!-- Services -->
+      <div>
+        <h2 class="font-display text-[0.75rem] font-semibold tracking-[0.12em] uppercase text-white mb-4">
+          Services
+        </h2>
+        <ul class="space-y-2.5 text-[0.875rem]">
+          {services.slice(0, 6).map((service) => (
+            <li>
+              <a
+                href={getServiceUrl(service.slug)}
+                class="text-dark-muted hover:text-white no-underline transition-colors"
+              >
+                {service.name}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href="/services" class="text-white font-medium hover:text-brand-subtle no-underline inline-flex items-center gap-1 mt-1">
+              All services
+              <Icons name="arrow-right" class="w-3.5 h-3.5" />
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Workshop Links -->
+      <div>
+        <h2 class="font-display text-[0.75rem] font-semibold tracking-[0.12em] uppercase text-white mb-4">
+          Workshop
+        </h2>
+        <ul class="space-y-2.5 text-[0.875rem]">
+          <li><a href="/" class="text-dark-muted hover:text-white no-underline">Home</a></li>
+          <li><a href="/services" class="text-dark-muted hover:text-white no-underline">Services</a></li>
+          <li><a href="/about" class="text-dark-muted hover:text-white no-underline">About</a></li>
+          <li><a href="/gallery" class="text-dark-muted hover:text-white no-underline">Gallery</a></li>
+          <li><a href="/contact" class="text-dark-muted hover:text-white no-underline">Contact</a></li>
+        </ul>
+      </div>
+
+      <!-- Contact & Hours -->
+      <div>
+        <h2 class="font-display text-[0.75rem] font-semibold tracking-[0.12em] uppercase text-white mb-4">
+          Visit &amp; Contact
+        </h2>
+        <div class="space-y-3 text-[0.875rem] text-dark-muted">
+          {telHref ? (
+            <p class="flex items-center gap-2">
+              <Icons name="phone" class="w-4 h-4 text-brand shrink-0" />
+              <a href={telHref} data-live-phone-link class="text-white hover:underline no-underline tabular-nums">
+                <span data-live-phone-text>{settings.phone}</span>
+              </a>
+            </p>
+          ) : (
+            <p class="text-[0.8125rem] text-dark-muted">
+              Phone number available on request via enquiry form.
+            </p>
+          )}
+
+          {whatsappHref && (
+            <p class="flex items-center gap-2">
+              <Icons name="whatsapp" class="w-4 h-4 text-brand shrink-0" />
+              <a href={whatsappHref} target="_blank" rel="noopener noreferrer" data-live-whatsapp-link class="text-white hover:underline no-underline">
+                WhatsApp Enquiry
+              </a>
+            </p>
+          )}
+
+          {settings?.email && (
+            <p class="flex items-center gap-2">
+              <Icons name="mail" class="w-4 h-4 text-brand shrink-0" />
+              <a href={`mailto:${settings.email}`} class="text-white hover:underline no-underline break-all">
+                {settings.email}
+              </a>
+            </p>
+          )}
+
+          <p class="pt-1">
+            <a
+              href={settings?.maps_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-live-maps-link
+              class="inline-flex items-center gap-1.5 text-white font-medium hover:text-dark-muted no-underline border-b border-dark-border pb-0.5"
+            >
+              Google Maps Directions
+              <Icons name="arrow-up-right" class="w-3.5 h-3.5" />
+            </a>
+          </p>
+
+          {hours.length > 0 && (
+            <div class="pt-2 border-t border-dark-border space-y-1 text-[0.8125rem]">
+              {hours.every((e) => !e.closed && e.open === hours[0].open && e.close === hours[0].close) ? (
+                <div class="flex justify-between gap-4">
+                  <span class="text-dark-muted">Daily</span>
+                  <span class="text-dark-text tabular-nums">
+                    {formatDisplayTime(hours[0].open)} – {formatDisplayTime(hours[0].close)}
+                  </span>
+                </div>
+              ) : (
+                hours.map((entry) => (
+                  <div class="flex justify-between gap-4">
+                    <span class="text-dark-muted">{entry.day}</span>
+                    <span class="text-dark-text tabular-nums">
+                      {entry.closed ? 'Closed' : `${formatDisplayTime(entry.open)} – ${formatDisplayTime(entry.close)}`}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          <div class="pt-3 border-t border-dark-border">
+            <p class="text-[0.6875rem] font-display uppercase tracking-[0.1em] text-dark-muted mb-2">
+              Connect
+            </p>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-[0.8125rem]">
+              <a
+                href={settings?.maps_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-white hover:text-dark-muted no-underline inline-flex items-center gap-1"
+              >
+                Google Profile
+                <Icons name="arrow-up-right" class="w-3 h-3" />
+              </a>
+              {instagramUrl && (
+                <a href={instagramUrl} target="_blank" rel="noopener noreferrer" class="text-white hover:text-dark-muted no-underline inline-flex items-center gap-1">
+                  Instagram
+                  <Icons name="arrow-up-right" class="w-3 h-3" />
+                </a>
+              )}
+              {facebookUrl && (
+                <a href={facebookUrl} target="_blank" rel="noopener noreferrer" class="text-white hover:text-dark-muted no-underline inline-flex items-center gap-1">
+                  Facebook
+                  <Icons name="arrow-up-right" class="w-3 h-3" />
+                </a>
+              )}
+              {youtubeUrl && (
+                <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" class="text-white hover:text-dark-muted no-underline inline-flex items-center gap-1">
+                  YouTube
+                  <Icons name="arrow-up-right" class="w-3 h-3" />
+                </a>
+              )}
+              {whatsappHref && (
+                <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="text-white hover:text-dark-muted no-underline inline-flex items-center gap-1">
+                  WhatsApp
+                  <Icons name="arrow-up-right" class="w-3 h-3" />
+                </a>
+              )}
+              {!instagramUrl && !facebookUrl && !youtubeUrl && !whatsappHref && (
+                <span class="text-dark-muted">Social profiles added when verified.</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-12 pt-6 pb-16 md:pb-0 border-t border-dark-border flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[0.75rem] text-dark-muted">
+      <p>
+        &copy; {currentYear} {settings?.business_name || 'Mahadev Mechanical Car Garage'}, Gohana, Haryana.
+      </p>
+      <div class="flex items-center gap-5">
+        <a href="/sitemap-index.xml" class="hover:text-white no-underline">Sitemap</a>
+        <a href="/admin" rel="nofollow" class="hover:text-white no-underline">Admin Login</a>
+      </div>
+    </div>
+  </div>
+</footer>

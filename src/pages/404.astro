@@ -1,0 +1,33 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import { getPublishedServices, getSiteSettings } from '../lib/publicData.js';
+
+const [settings, services] = await Promise.all([
+  getSiteSettings(),
+  getPublishedServices(),
+]);
+---
+
+<PublicLayout
+  title="Page Not Found | Mahadev Mechanical Car Garage"
+  description="The requested page could not be found."
+  canonicalPath="/404"
+  noindex={true}
+  settings={settings}
+  services={services}
+>
+  <section class="section-pad bg-canvas">
+    <div class="container-site max-w-2xl py-10">
+      <p class="eyebrow">404 Error</p>
+      <h1 class="mt-4 text-4xl sm:text-5xl font-bold text-ink">Page not found</h1>
+      <p class="mt-4 text-[1rem] text-ink-secondary">
+        The link you followed may have moved or no longer exists. Use the links below to return to our workshop pages.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="/" class="btn-primary">Return Home</a>
+        <a href="/services" class="btn-secondary">Browse Services</a>
+        <a href="/contact" class="btn-secondary">Contact Workshop</a>
+      </div>
+    </div>
+  </section>
+</PublicLayout>

@@ -1,0 +1,41 @@
+---
+import '@fontsource/archivo/500.css';
+import '@fontsource/archivo/600.css';
+import '@fontsource/archivo/700.css';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '../styles/global.css';
+import SeoHead from '../components/SeoHead.astro';
+
+const {
+  title,
+  description,
+  canonicalPath = '/',
+  ogImage = '',
+  ogType = 'website',
+  noindex = false,
+  structuredData = [],
+  siteName = 'Mahadev Mechanical Car Garage',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <SeoHead
+      title={title}
+      description={description}
+      canonicalPath={canonicalPath}
+      ogImage={ogImage}
+      ogType={ogType}
+      noindex={noindex}
+      structuredData={structuredData}
+      siteName={siteName}
+    />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <slot />
+  </body>
+</html>

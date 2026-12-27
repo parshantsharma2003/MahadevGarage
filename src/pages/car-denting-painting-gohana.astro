@@ -1,0 +1,454 @@
+---
+import { getImage, Picture } from 'astro:assets';
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Icons from '../components/Icons.astro';
+import DentingQuoteForm from '../components/DentingQuoteForm.jsx';
+import DentingQuoteModalButton from '../components/DentingQuoteModalButton.jsx';
+import GalleryGrid from '../components/GalleryGrid.jsx';
+import {
+  getPublishedGalleryImages,
+  getPublishedServices,
+  getSiteSettings,
+} from '../lib/publicData.js';
+import { buildTelHref, buildWhatsAppHref, formatPriceMeta } from '../lib/format.js';
+import { resolveLocalImage } from '../lib/media.js';
+import { getServiceFaqs } from '../data/serviceFaqs.js';
+import { BASELINE_GALLERY_ITEMS, getServiceUrl, NEARBY_AREAS } from '../data/business.js';
+
+const [settings, services, remoteGallery] = await Promise.all([
+  getSiteSettings(),
+  getPublishedServices(),
+  getPublishedGalleryImages(),
+]);
+
+const service = services.find((s) => s.slug === 'car-denting-painting');
+const isPublished = Boolean(service);
+
+const heroImg = resolveLocalImage(service?.image_key || 'denting-painting-main');
+const telHref = buildTelHref(settings.phone);
+const whatsappHref = buildWhatsAppHref(
+  settings.whatsapp,
+  'Hello Mahadev Mechanical Car Garage, I would like a free estimate for Car Denting & Painting in Gohana.'
+);
+
+const faqs = getServiceFaqs('car-denting-painting');
+const otherServices = services.filter((s) => s.slug !== 'car-denting-painting');
+
+// Dedicated Denting & Painting gallery: uploaded Supabase photos first, otherwise labeled preview placeholders
+const dentingRemote = remoteGallery
+  .filter((row) => row.category === 'Denting & Painting')
+  .map((row) => ({
+    id: row.id,
+    title: row.title,
+    alt_text: row.alt_text || row.title,
+    description: row.description || '',
+    category: row.category,
+    src: row.image_url,
+    thumb: row.thumb_url || row.image_url,
+    width: 1200,
+    height: 900,
+    source: 'supabase',
+  }));
+
+const dentingLocal = await Promise.all(
+  BASELINE_GALLERY_ITEMS.filter((item) => item.category === 'Denting & Painting').map(
+    async (item) => {
+      const asset = resolveLocalImage(item.image_key);
+      const optimized = await getImage({
+        src: asset,
+        width: 960,
+        format: 'webp',
+        quality: 82,
+      });
+      return {
+        id: item.id,
+        title: item.title,
+        alt_text: item.alt_text,
+        description: item.description,
+        category: item.category,
+        src: optimized.src,
+        thumb: optimized.src,
+        width: optimized.attributes.width || 960,
+        height: optimized.attributes.height || 720,
+        source: 'local',
+      };
+    }
+  )
+);
+
+const galleryItems = dentingRemote.length > 0 ? dentingRemote : dentingLocal;
+
+const siteBase = (Astro.site?.toString() || 'https://mahadev-garage.vercel.app').replace(/\/$/, '');
+const serviceSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: `${service?.name || 'Car Denting & Painting'} in Gohana`,
+  serviceType: 'Automotive Denting & Painting',
+  description:
+    service?.description ||
+    'Car dent repair, accident damage repair, scratch removal, bumper denting, full and partial panel painting in Gohana.',
+  url: `${siteBase}/car-denting-painting-gohana`,
+  provider: {
+    '@id': `${siteBase}#autorepair`,
+  },
+  areaServed: NEARBY_AREAS.map((city) => ({ '@type': 'City', name: city })),
+};
+
+const faqSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: { '@type': 'Answer', text: item.a },
+  })),
+};
+
+const featuresList = service?.features?.length
+  ? service.features
+  : [
+      'Minor and major dent repair',
+      'Accident damage repair',
+      'Car body panel repair',
+      'Scratch removal',
+      'Full car painting',
+      'Partial panel painting',
+      'Bumper denting and painting',
+      'Door and fender repair',
+      'Car repainting',
+      'Paint matching and finishing',
+    ];
+
+const processSteps = service?.process_steps?.length
+  ? service.process_steps
+  : [
+      'Visual inspection of dents, scratches, alignment and damaged panels',
+      'Free estimate covering repair versus panel replacement options',
+      'Denting, reshaping, filling, sanding and primer preparation',
+      'Colour matching, partial or full panel painting and clear-coat finishing',
+      'Final panel fitment, shade check and handover',
+    ];
+
+const paragraphs = String(
+  service?.full_description ||
+    service?.description ||
+    'Complete car denting, scratch removal, accident body repair, and colour-matched painting at Mahadev Mechanical Car Garage near JK Garden, Gohana-Panipat Road.'
+)
+  .split(/\n{2,}/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+---
+
+<PublicLayout
+  title={
+    service?.seo_title?.trim() ||
+    'Car Denting & Painting in Gohana | Free Estimate'
+  }
+  description={
+    service?.seo_description?.trim() ||
+    'Car dent repair, accident repair, scratch removal, bumper work, full and partial car painting near JK Garden, Gohana-Panipat Road. Get a free estimate.'
+  }
+  canonicalPath="/car-denting-painting-gohana"
+  ogImage={service?.image_url || heroImg.src}
+  noindex={!isPublished}
+  structuredData={isPublished ? [serviceSchema, faqSchema] : []}
+  settings={settings}
+  services={services}
+>
+  {!isPublished ? (
+    <section class="section-pad bg-canvas">
+      <div class="container-site max-w-2xl py-10">
+        <p class="eyebrow">Service Unavailable</p>
+        <h1 class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+          Car Denting &amp; Painting is currently paused
+        </h1>
+        <p class="mt-4 text-ink-secondary">
+          Please contact our workshop directly or explore our other available services in Gohana.
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a href="/services" class="btn-primary">View All Services</a>
+          <a href="/contact" class="btn-secondary">Contact Workshop</a>
+        </div>
+      </div>
+    </section>
+  ) : (
+    <>
+      <!-- Flagship Hero Section -->
+      <section class="bg-surface border-b border-border py-10 lg:py-16">
+        <div class="container-site">
+          <Breadcrumbs
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'Services', href: '/services' },
+              { label: service.name, href: '/car-denting-painting-gohana' },
+            ]}
+          />
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div class="lg:col-span-6">
+              <p class="eyebrow">Body &amp; Paint Department &bull; Gohana</p>
+              <h1 class="mt-3 text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] text-ink">
+                Car Denting &amp; Painting in Gohana
+              </h1>
+              <p class="mt-4 text-[1rem] text-ink-secondary leading-relaxed max-w-xl">
+                Honest car dent repair, scratch removal, bumper work, accident body panel repair, and colour-matched partial or full car painting—near JK Garden, Gohana-Panipat Road.
+              </p>
+
+              <div class="mt-6 inline-flex flex-col px-4 py-3 bg-canvas border border-border border-l-4 border-l-brand">
+                <span class="text-[0.6875rem] font-display uppercase tracking-[0.1em] text-ink-muted font-semibold">
+                  Transparent Pricing
+                </span>
+                <span class="font-display font-bold text-xl text-ink">
+                  Price: Get a Free Estimate
+                </span>
+              </div>
+
+              <div class="mt-6 flex flex-wrap items-center gap-3">
+                <DentingQuoteModalButton
+                  client:load
+                  services={services}
+                  whatsappNumber={settings.whatsapp}
+                  label="Request a Quote"
+                  className="btn-primary"
+                />
+                {whatsappHref && (
+                  <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="btn-secondary">
+                    <Icons name="whatsapp" class="w-4 h-4 text-brand" />
+                    <span>WhatsApp Photos</span>
+                  </a>
+                )}
+                {telHref && (
+                  <a href={telHref} class="btn-secondary tabular-nums">
+                    <Icons name="phone" class="w-4 h-4 text-brand" />
+                    <span>Call {settings.phone}</span>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div class="lg:col-span-6">
+              <div class="border border-border bg-canvas">
+                <div class="h-1 bg-brand w-24" aria-hidden="true"></div>
+                {service.image_url ? (
+                  <img
+                    src={service.image_url}
+                    alt={service.image_alt || 'Car denting and painting workshop bay in Gohana'}
+                    width="960"
+                    height="720"
+                    loading="eager"
+                    decoding="async"
+                    class="w-full aspect-[4/3] object-cover"
+                  />
+                ) : (
+                  <Picture
+                    src={heroImg}
+                    formats={['avif', 'webp']}
+                    widths={[640, 960]}
+                    sizes="(min-width: 1024px) 580px, 100vw"
+                    alt={service.image_alt || 'Technician preparing a silver car door and fender panel for denting and painting'}
+                    loading="eager"
+                    fetchpriority="high"
+                    decoding="async"
+                    class="w-full aspect-[4/3] object-cover"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- All 10 Confirmed Body & Paint Services -->
+      <section class="section-pad bg-canvas border-b border-border" aria-labelledby="denting-services-heading">
+        <div class="container-site">
+          <div class="max-w-2xl mb-10">
+            <p class="eyebrow">Services Offered</p>
+            <h2 id="denting-services-heading" class="mt-3 text-3xl sm:text-4xl font-bold text-ink">
+              Complete Body Repair, Denting &amp; Painting Work
+            </h2>
+            <p class="mt-3 text-[0.95rem] text-ink-secondary">
+              Every job is quoted individually after checking actual panel damage, alignment, paint shade, and whether repair or part replacement makes sense.
+            </p>
+          </div>
+
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 border-t border-l border-border">
+            {featuresList.map((feat, idx) => (
+              <li class="p-5 border-r border-b border-border bg-canvas flex flex-col justify-between gap-4">
+                <span class="font-display text-xs font-bold tracking-[0.1em] text-brand tabular-nums">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <span class="font-display font-bold text-[1rem] text-ink leading-snug">
+                  {feat}
+                </span>
+              </li>
+            ))}
+          </ol>
+
+          <div class="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div class="lg:col-span-7 space-y-4">
+              <h2 class="text-2xl font-bold text-ink">About Our Denting &amp; Painting Work</h2>
+              {paragraphs.map((text) => (
+                <p class="text-[0.97rem] text-ink-secondary leading-relaxed">{text}</p>
+              ))}
+              <p class="text-[0.95rem] text-ink-secondary leading-relaxed">
+                Looking for routine mechanical work or paint care after body repair? Combine your visit with our{' '}
+                <a href="/services/full-car-service" class="text-ink font-semibold underline hover:text-brand">Full Car Service</a>,{' '}
+                <a href="/services/car-detailing" class="text-ink font-semibold underline hover:text-brand">Car Detailing</a>, or{' '}
+                <a href="/services/car-washing" class="text-ink font-semibold underline hover:text-brand">Car Washing</a>.
+              </p>
+            </div>
+
+            <div class="lg:col-span-5 bg-surface border border-border p-6">
+              <h3 class="font-display font-bold text-sm uppercase tracking-[0.08em] text-ink mb-4">
+                Repair Process
+              </h3>
+              <ol class="space-y-3">
+                {processSteps.map((step, idx) => (
+                  <li class="flex items-start gap-3 text-[0.9rem] text-ink-secondary">
+                    <span class="font-display font-bold text-xs text-brand tabular-nums mt-1 shrink-0">
+                      0{idx + 1}
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dedicated Denting & Painting Gallery -->
+      <section class="section-pad bg-surface border-b border-border" aria-labelledby="denting-gallery-heading">
+        <div class="container-site">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div class="max-w-xl">
+              <p class="eyebrow">Service Gallery</p>
+              <h2 id="denting-gallery-heading" class="mt-3 text-3xl font-bold text-ink">
+                Denting, Bumper &amp; Paintwork Gallery
+              </h2>
+              <p class="mt-2 text-sm text-ink-secondary">
+                Uploaded workshop photos in the <strong>Denting &amp; Painting</strong> category appear here automatically via Supabase Storage.
+              </p>
+            </div>
+            <a href="/gallery" class="btn-secondary shrink-0">View Full Gallery</a>
+          </div>
+
+          <GalleryGrid client:visible initialItems={galleryItems} />
+        </div>
+      </section>
+
+      <!-- Inline Quote Request Form -->
+      <section id="request-quote" class="section-pad bg-canvas border-b border-border" aria-labelledby="quote-heading">
+        <div class="container-site">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            <div class="lg:col-span-5 space-y-5">
+              <p class="eyebrow">Free Estimate</p>
+              <h2 id="quote-heading" class="text-3xl sm:text-4xl font-bold text-ink">
+                Request a Denting &amp; Painting Quote
+              </h2>
+              <p class="text-[0.95rem] text-ink-secondary leading-relaxed">
+                Share your car brand, model, damage type, and optional photographs. We inspect the details and get back to you with a clear, no-obligation estimate.
+              </p>
+
+              <div class="p-5 bg-surface border border-border border-l-4 border-l-brand space-y-3 text-sm">
+                <p class="font-display font-bold text-ink">Mahadev Mechanical Car Garage</p>
+                <p class="text-ink-secondary">{settings.address}</p>
+                <p class="text-ink font-medium tabular-nums">Opening Hours: Daily, 9:00 AM – 7:00 PM</p>
+                <div class="flex flex-wrap gap-4 pt-1">
+                  <a href={settings.maps_url} target="_blank" rel="noopener noreferrer" class="font-semibold text-ink hover:text-brand no-underline inline-flex items-center gap-1">
+                    Google Maps Directions
+                    <Icons name="arrow-up-right" class="w-3.5 h-3.5" />
+                  </a>
+                  {telHref && (
+                    <a href={telHref} class="font-semibold text-ink hover:text-brand no-underline tabular-nums">
+                      {settings.phone}
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {service.important_notes && (
+                <p class="text-xs text-ink-muted leading-relaxed">
+                  <strong>Pricing note:</strong> {service.important_notes}
+                </p>
+              )}
+            </div>
+
+            <div class="lg:col-span-7">
+              <DentingQuoteForm
+                client:visible
+                services={services}
+                whatsappNumber={settings.whatsapp}
+                sourcePage="car-denting-painting-gohana"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Common Customer Questions -->
+      <section class="section-pad bg-surface border-b border-border" aria-labelledby="denting-faq-heading">
+        <div class="container-site max-w-4xl">
+          <div class="mb-8">
+            <p class="eyebrow">Customer Questions</p>
+            <h2 id="denting-faq-heading" class="mt-3 text-3xl font-bold text-ink">
+              Frequently Asked Questions
+            </h2>
+          </div>
+
+          <div class="divide-y divide-border border border-border bg-canvas">
+            {faqs.map((item) => (
+              <details class="group p-5">
+                <summary class="font-display font-semibold text-[1rem] text-ink cursor-pointer list-none flex items-center justify-between gap-4">
+                  <span>{item.q}</span>
+                  <span class="text-brand font-bold text-lg leading-none shrink-0 group-open:rotate-45 transition-transform" aria-hidden="true">+</span>
+                </summary>
+                <p class="mt-3 text-[0.93rem] text-ink-secondary leading-relaxed">
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <!-- Related Services Internal Links -->
+      <section class="section-pad bg-canvas">
+        <div class="container-site">
+          <div class="flex items-end justify-between gap-4 mb-8">
+            <h2 class="text-2xl font-bold text-ink">Explore Other Services</h2>
+            <a href="/services" class="text-sm font-display font-semibold text-ink hover:text-brand no-underline inline-flex items-center gap-1">
+              All services
+              <Icons name="arrow-right" class="w-3.5 h-3.5" />
+            </a>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {otherServices.slice(0, 4).map((other) => {
+              const otherPrice = formatPriceMeta(other);
+              return (
+                <a
+                  href={getServiceUrl(other.slug)}
+                  class="bg-surface border border-border p-5 flex flex-col justify-between no-underline hover:border-ink transition-colors"
+                >
+                  <div>
+                    <p class="text-[0.6875rem] font-display font-semibold uppercase tracking-[0.1em] text-brand">
+                      {other.category}
+                    </p>
+                    <h3 class="mt-1.5 text-lg font-bold text-ink">{other.name}</h3>
+                    <p class="mt-2 text-[0.85rem] text-ink-secondary leading-snug">
+                      {other.description}
+                    </p>
+                  </div>
+                  <p class="mt-5 pt-3 border-t border-border font-display font-bold text-ink tabular-nums">
+                    {otherPrice.value}
+                  </p>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    </>
+  )}
+</PublicLayout>

@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import EnquiriesManager from '../../components/admin/EnquiriesManager.jsx';
+---
+
+<AdminLayout
+  title="Enquiries Management | Admin | Mahadev Mechanical Car Garage"
+  description="View, search, filter, and manage customer service enquiries."
+  canonicalPath="/admin/enquiries"
+>
+  <EnquiriesManager client:only="react" />
+</AdminLayout>

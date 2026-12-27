@@ -1,0 +1,134 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Icons from '../components/Icons.astro';
+import { buildTelHref, buildWhatsAppHref, isSafeHttpsUrl } from '../lib/format.js';
+
+const {
+  title,
+  description,
+  canonicalPath = '/',
+  ogImage = '',
+  ogType = 'website',
+  noindex = false,
+  structuredData = [],
+  settings,
+  services = [],
+} = Astro.props;
+
+const siteBase = (Astro.site?.toString() || 'https://mahadev-garage.vercel.app').replace(/\/$/, '');
+const telHref = buildTelHref(settings?.phone);
+const whatsappHref = buildWhatsAppHref(
+  settings?.whatsapp,
+  'Hello Mahadev Mechanical Car Garage, I would like to enquire about a car service.'
+);
+const mobileCallHref = telHref || '/contact#enquiry-form';
+const mobileWhatsappHref = whatsappHref || '/contact#enquiry-form';
+
+const sameAsLinks = [
+  isSafeHttpsUrl(settings?.social_links?.google_review) ? settings.social_links.google_review : '',
+  isSafeHttpsUrl(settings?.social_links?.instagram) ? settings.social_links.instagram : '',
+  isSafeHttpsUrl(settings?.social_links?.facebook) ? settings.social_links.facebook : '',
+  isSafeHttpsUrl(settings?.social_links?.youtube) ? settings.social_links.youtube : '',
+].filter(Boolean);
+
+const localBusinessSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'AutoRepair',
+  '@id': `${siteBase}#autorepair`,
+  name: settings?.business_name || 'Mahadev Mechanical Car Garage',
+  description:
+    settings?.tagline ||
+    'Mechanical car service, AC repair, foam washing, detailing, and engine carbon cleaning in Gohana, Haryana.',
+  url: siteBase,
+  ...(settings?.phone ? { telephone: settings.phone } : {}),
+  ...(settings?.email ? { email: settings.email } : {}),
+  ...(sameAsLinks.length > 0 ? { sameAs: sameAsLinks } : {}),
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: settings?.address || 'Near JK Garden, Gohana-Panipat Road, Gohana, Haryana, India',
+    addressLocality: settings?.city || 'Gohana',
+    addressRegion: settings?.state || 'Haryana',
+    ...(settings?.postal_code ? { postalCode: settings.postal_code } : {}),
+    addressCountry: 'IN',
+  },
+  areaServed: [
+    { '@type': 'City', name: 'Gohana' },
+    { '@type': 'City', name: 'Rohtak' },
+    { '@type': 'City', name: 'Panipat' },
+    { '@type': 'City', name: 'Sonipat' },
+    { '@type': 'City', name: 'Jind' },
+    { '@type': 'City', name: 'Safidon' },
+  ],
+  ...(isSafeHttpsUrl(settings?.maps_url) ? { hasMap: settings.maps_url } : {}),
+  ...(Array.isArray(settings?.opening_hours) && settings.opening_hours.some((h) => !h.closed && h.open && h.close)
+    ? {
+        openingHoursSpecification: settings.opening_hours
+          .filter((h) => !h.closed && h.open && h.close)
+          .map((h) => ({
+            '@type': 'OpeningHoursSpecification',
+            dayOfWeek: h.day,
+            opens: h.open,
+            closes: h.close,
+          })),
+      }
+    : {}),
+};
+
+const allSchemas = [
+  localBusinessSchema,
+  ...(Array.isArray(structuredData) ? structuredData : structuredData ? [structuredData] : []),
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonicalPath={canonicalPath}
+  ogImage={ogImage}
+  ogType={ogType}
+  noindex={noindex}
+  structuredData={allSchemas}
+  siteName={settings?.business_name || 'Mahadev Mechanical Car Garage'}
+>
+  <Header settings={settings} currentPath={canonicalPath} />
+
+  <main id="main-content">
+    <slot />
+  </main>
+
+  <Footer settings={settings} services={services} />
+
+  <nav
+    id="mobile-contact-bar"
+    class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-dark border-t-2 border-brand grid grid-cols-3 divide-x divide-dark-border pb-[env(safe-area-inset-bottom)]"
+    aria-label="Quick mobile contact"
+  >
+    <a
+      href={mobileCallHref}
+      aria-label={telHref ? `Call ${settings.phone}` : 'Call workshop (open contact page)'}
+      class="flex flex-col items-center justify-center gap-1 py-2.5 text-[0.72rem] font-display font-semibold tracking-[0.03em] text-white no-underline hover:bg-dark-surface active:bg-dark-surface"
+    >
+      <Icons name="phone" class="w-4 h-4 text-[#ef4444]" />
+      <span>Call</span>
+    </a>
+    <a
+      href={mobileWhatsappHref}
+      target={whatsappHref ? '_blank' : undefined}
+      rel={whatsappHref ? 'noopener noreferrer' : undefined}
+      aria-label={whatsappHref ? 'Message on WhatsApp' : 'WhatsApp enquiry (open contact form)'}
+      class="flex flex-col items-center justify-center gap-1 py-2.5 text-[0.72rem] font-display font-semibold tracking-[0.03em] text-white no-underline hover:bg-dark-surface active:bg-dark-surface"
+    >
+      <Icons name="whatsapp" class="w-4 h-4 text-[#ef4444]" />
+      <span>WhatsApp</span>
+    </a>
+    <a
+      href="/contact#enquiry-form"
+      class="flex flex-col items-center justify-center gap-1 py-2.5 text-[0.72rem] font-display font-semibold tracking-[0.03em] text-white bg-brand no-underline hover:bg-brand-hover"
+    >
+      <Icons name="arrow-right" class="w-4 h-4 text-white" />
+      <span>Book Service</span>
+    </a>
+  </nav>
+</BaseLayout>

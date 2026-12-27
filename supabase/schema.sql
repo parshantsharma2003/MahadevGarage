@@ -1,0 +1,10 @@
+-- ============================================================================
+-- Mahadev Mechanical Car Garage — Combined Database Schema Reference
+-- ============================================================================
+-- Prefer running the numbered migrations in supabase/migrations/ in order:
+--   1. supabase/migrations/001_initial_schema.sql
+--   2. supabase/migrations/002_rls_and_storage.sql
+--   3. supabase/migrations/003_seed_data.sql
+--
+-- See SETUP.md for complete Supabase, Storage, and first-admin bootstrap steps.
+-- ============================================================================

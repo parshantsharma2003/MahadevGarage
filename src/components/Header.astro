@@ -1,0 +1,150 @@
+---
+import Icons from '../components/Icons.astro';
+import { buildTelHref } from '../lib/format.js';
+
+const { settings, currentPath = '/' } = Astro.props;
+const telHref = buildTelHref(settings?.phone);
+
+const navLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/services', label: 'Services' },
+  { href: '/car-denting-painting-gohana', label: 'Denting & Painting' },
+  { href: '/about', label: 'About' },
+  { href: '/gallery', label: 'Gallery' },
+  { href: '/contact', label: 'Contact' },
+];
+
+const isActive = (href) => {
+  if (href === '/') return currentPath === '/';
+  return currentPath === href || currentPath.startsWith(`${href}/`);
+};
+---
+
+<header class="sticky top-0 z-40 bg-canvas/95 backdrop-blur-xs border-b border-border">
+  <div class="h-[3px] bg-brand w-full" aria-hidden="true"></div>
+  <div class="container-site">
+    <div class="flex items-center justify-between h-[72px] gap-4">
+      <a href="/" class="flex items-center gap-3 no-underline group shrink-0">
+        <span class="w-9 h-9 bg-dark text-white flex items-center justify-center font-display font-bold text-lg tracking-tight border-t-2 border-brand" aria-hidden="true">
+          M
+        </span>
+        <span class="flex flex-col leading-none">
+          <span class="font-display font-bold text-[1.0625rem] tracking-[0.02em] text-ink uppercase">
+            Mahadev
+          </span>
+          <span class="text-[0.6875rem] font-medium tracking-[0.08em] text-ink-muted uppercase mt-1">
+            Mechanical Car Garage
+          </span>
+        </span>
+      </a>
+
+      <nav aria-label="Primary" class="hidden lg:flex items-center gap-6">
+        {navLinks.map((item) => (
+          <a
+            href={item.href}
+            aria-current={isActive(item.href) ? 'page' : undefined}
+            class={`text-[0.875rem] font-medium no-underline py-1 border-b-2 transition-colors ${
+              isActive(item.href)
+                ? 'text-ink border-brand font-semibold'
+                : 'text-ink-secondary border-transparent hover:text-ink hover:border-border-strong'
+            }`}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      <div class="hidden lg:flex items-center gap-4 shrink-0">
+        {telHref && (
+          <a
+            href={telHref}
+            data-live-phone-link
+            class="inline-flex items-center gap-2 text-[0.875rem] font-semibold text-ink no-underline hover:text-brand tabular-nums"
+          >
+            <Icons name="phone" class="w-4 h-4 text-brand" />
+            <span data-live-phone-text>{settings.phone}</span>
+          </a>
+        )}
+        <a href="/contact#enquiry-form" class="btn-primary text-[0.8125rem] py-2.5 px-4">
+          Book Service
+        </a>
+      </div>
+
+      <button
+        type="button"
+        id="mobile-menu-toggle"
+        aria-expanded="false"
+        aria-controls="mobile-nav-drawer"
+        aria-label="Open navigation menu"
+        class="lg:hidden inline-flex items-center justify-center w-10 h-10 border border-border-strong rounded-[2px] text-ink bg-canvas cursor-pointer"
+      >
+        <span data-icon-open><Icons name="menu" class="w-5 h-5" /></span>
+        <span data-icon-close class="hidden"><Icons name="x" class="w-5 h-5" /></span>
+      </button>
+    </div>
+  </div>
+
+  <div
+    id="mobile-nav-drawer"
+    hidden
+    class="lg:hidden border-t border-border bg-canvas"
+  >
+    <nav aria-label="Mobile" class="container-site py-4 flex flex-col gap-1">
+      {navLinks.map((item) => (
+        <a
+          href={item.href}
+          aria-current={isActive(item.href) ? 'page' : undefined}
+          class={`px-3 py-3 text-[0.95rem] font-medium no-underline border-l-2 ${
+            isActive(item.href)
+              ? 'border-brand bg-surface text-ink font-semibold'
+              : 'border-transparent text-ink-secondary hover:bg-surface hover:text-ink'
+          }`}
+        >
+          {item.label}
+        </a>
+      ))}
+      <div class="pt-3 mt-2 border-t border-border flex flex-col gap-2">
+        {telHref && (
+          <a href={telHref} class="btn-secondary w-full tabular-nums">
+            <Icons name="phone" class="w-4 h-4" />
+            <span>Call {settings.phone}</span>
+          </a>
+        )}
+        <a href="/contact#enquiry-form" class="btn-primary w-full">
+          Book Service
+        </a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<script is:inline>
+  (() => {
+    const toggle = document.getElementById('mobile-menu-toggle');
+    const drawer = document.getElementById('mobile-nav-drawer');
+    if (!toggle || !drawer) return;
+    const openIcon = toggle.querySelector('[data-icon-open]');
+    const closeIcon = toggle.querySelector('[data-icon-close]');
+
+    const setOpen = (isOpen) => {
+      drawer.hidden = !isOpen;
+      toggle.setAttribute('aria-expanded', String(isOpen));
+      toggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+      openIcon?.classList.toggle('hidden', isOpen);
+      closeIcon?.classList.toggle('hidden', !isOpen);
+      const bottomBar = document.getElementById('mobile-contact-bar');
+      if (bottomBar) bottomBar.classList.toggle('hidden', isOpen);
+    };
+
+    toggle.addEventListener('click', () => {
+      setOpen(drawer.hidden);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !drawer.hidden) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+  })();
+</script>

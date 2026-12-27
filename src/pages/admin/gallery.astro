@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import GalleryManager from '../../components/admin/GalleryManager.jsx';
+---
+
+<AdminLayout
+  title="Gallery Management | Admin | Mahadev Mechanical Car Garage"
+  description="Upload, optimize, reorder, publish, and manage gallery photographs."
+  canonicalPath="/admin/gallery"
+>
+  <GalleryManager client:only="react" />
+</AdminLayout>

@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminDashboard from '../../components/admin/AdminDashboard.jsx';
+---
+
+<AdminLayout
+  title="Dashboard | Admin | Mahadev Mechanical Car Garage"
+  description="Workshop overview dashboard for authorized administrators."
+  canonicalPath="/admin/dashboard"
+>
+  <AdminDashboard client:only="react" />
+</AdminLayout>

@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminLoginPage from '../../components/admin/AdminLoginPage.jsx';
+---
+
+<AdminLayout
+  title="Admin Login | Mahadev Mechanical Car Garage"
+  description="Secure administrator sign-in for Mahadev Mechanical Car Garage."
+  canonicalPath="/admin/login"
+>
+  <AdminLoginPage client:only="react" />
+</AdminLayout>

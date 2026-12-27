@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase.js';
+
+export default function AdminLoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get('reason');
+    if (reason === 'unauthorized') {
+      setError('This account is not authorized to access the workshop admin dashboard.');
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      setCheckingSession(false);
+      return;
+    }
+
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.user) {
+        const { data: isAdmin } = await supabase.rpc('is_admin');
+        if (isAdmin) {
+          window.location.replace('/admin/dashboard');
+          return;
+        }
+        await supabase.auth.signOut();
+      }
+      setCheckingSession(false);
+    })();
+  }, []);
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+
+    if (!isSupabaseConfigured || !supabase) {
+      setError(
+        'Supabase environment variables are not configured. Set PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_ANON_KEY to sign in.'
+      );
+      return;
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError('Please enter both your administrator email and password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (signInError || !data?.session?.user) {
+        setError('Invalid email or password.');
+        return;
+      }
+
+      const { data: isAdmin, error: roleError } = await supabase.rpc('is_admin');
+      if (roleError || !isAdmin) {
+        await supabase.auth.signOut();
+        setError('This account does not have administrator privileges.');
+        return;
+      }
+
+      window.location.replace('/admin/dashboard');
+    } catch {
+      setError('Unable to reach Supabase Auth. Check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-surface flex items-center justify-center p-6 text-sm text-ink-secondary">
+        Checking session...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-12 bg-surface">
+      <div className="w-full max-w-md bg-canvas border border-border">
+        <div className="h-[3px] bg-brand w-full" aria-hidden="true" />
+        <div className="p-7 sm:p-9">
+          <div className="flex items-center gap-3 mb-7">
+            <span className="w-9 h-9 bg-ink text-white flex items-center justify-center font-display font-bold text-lg border-t-2 border-brand">
+              M
+            </span>
+            <div>
+              <p className="font-display font-bold text-base uppercase tracking-[0.03em] text-ink leading-none">
+                Mahadev Garage
+              </p>
+              <p className="text-[0.6875rem] uppercase tracking-[0.08em] text-ink-muted mt-1">
+                Authorized Admin Login
+              </p>
+            </div>
+          </div>
+
+          <h1 className="text-2xl font-bold text-ink">Sign in</h1>
+          <p className="mt-2 text-sm text-ink-secondary">
+            Admin access is restricted to provisioned accounts. Public registration is disabled.
+          </p>
+
+          {!isSupabaseConfigured && (
+            <div className="mt-5 p-3.5 bg-surface border border-border-strong text-xs text-ink-secondary leading-relaxed">
+              <strong className="text-ink block mb-1">Environment setup required</strong>
+              Set <code className="bg-canvas px-1 border border-border">PUBLIC_SUPABASE_URL</code> and{' '}
+              <code className="bg-canvas px-1 border border-border">PUBLIC_SUPABASE_ANON_KEY</code>, execute{' '}
+              <code className="bg-canvas px-1 border border-border">supabase/schema.sql</code>, and provision the first admin via{' '}
+              <code className="bg-canvas px-1 border border-border">scripts/provision-admin.mjs</code>.
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+            <div>
+              <label htmlFor="admin-email" className="field-label">
+                Admin Email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@yourdomain.com"
+                className="field-input"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="admin-password" className="field-label">
+                Password
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="field-input"
+              />
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="p-3 bg-brand-subtle border-l-2 border-brand text-xs text-[#7f1d1d] font-medium"
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading || !isSupabaseConfigured}
+              className="btn-primary w-full disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
+          </form>
+
+          <div className="mt-6 pt-5 border-t border-border flex items-center justify-between text-xs text-ink-muted">
+            <a href="/" className="hover:text-ink no-underline">
+              &larr; Public website
+            </a>
+            <span>Supabase Auth &amp; RLS</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

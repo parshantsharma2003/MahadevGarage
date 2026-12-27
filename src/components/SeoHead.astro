@@ -1,0 +1,63 @@
+---
+const {
+  title,
+  description,
+  canonicalPath = '/',
+  ogImage = '',
+  ogType = 'website',
+  noindex = false,
+  structuredData = [],
+  siteName = 'Mahadev Mechanical Car Garage',
+} = Astro.props;
+
+const siteBase = (Astro.site?.toString() || 'https://mahadev-garage.vercel.app').replace(/\/$/, '');
+const gscVerification = import.meta.env.PUBLIC_GSC_VERIFICATION || '';
+const normalizedPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+const canonicalUrl = `${siteBase}${normalizedPath === '/' ? '/' : normalizedPath.replace(/\/$/, '')}`;
+const resolvedOgImage = ogImage
+  ? ogImage.startsWith('http')
+    ? ogImage
+    : `${siteBase}${ogImage.startsWith('/') ? ogImage : `/${ogImage}`}`
+  : '';
+
+const schemas = Array.isArray(structuredData)
+  ? structuredData.filter(Boolean)
+  : structuredData
+    ? [structuredData]
+    : [];
+---
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#161719" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+<title>{title}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={canonicalUrl} />
+{gscVerification && <meta name="google-site-verification" content={gscVerification} />}
+
+{noindex ? (
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+) : (
+  <meta name="robots" content="index, follow" />
+)}
+
+<!-- Open Graph -->
+<meta property="og:locale" content="en_IN" />
+<meta property="og:type" content={ogType} />
+<meta property="og:site_name" content={siteName} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonicalUrl} />
+{resolvedOgImage && <meta property="og:image" content={resolvedOgImage} />}
+
+<!-- Twitter / X -->
+<meta name="twitter:card" content={resolvedOgImage ? 'summary_large_image' : 'summary'} />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+{resolvedOgImage && <meta name="twitter:image" content={resolvedOgImage} />}
+
+{schemas.map((schema) => (
+  <script type="application/ld+json" set:html={JSON.stringify(schema)} />
+))}

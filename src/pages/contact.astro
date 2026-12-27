@@ -1,0 +1,249 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Icons from '../components/Icons.astro';
+import EnquiryForm from '../components/EnquiryForm.jsx';
+import { getPublishedServices, getSiteSettings } from '../lib/publicData.js';
+import { buildTelHref, buildWhatsAppHref, formatDisplayTime, isSafeMapsEmbedUrl } from '../lib/format.js';
+import { resolveLocalImage } from '../lib/media.js';
+import { NEARBY_AREAS } from '../data/business.js';
+
+const [settings, services] = await Promise.all([
+  getSiteSettings(),
+  getPublishedServices(),
+]);
+const ogExterior = resolveLocalImage('workshop-exterior');
+
+const telHref = buildTelHref(settings.phone);
+const whatsappHref = buildWhatsAppHref(
+  settings.whatsapp,
+  'Hello Mahadev Mechanical Car Garage, I would like to enquire about a car service.'
+);
+const hasEmbed = isSafeMapsEmbedUrl(settings.maps_embed_url);
+const hours = Array.isArray(settings.opening_hours) ? settings.opening_hours : [];
+---
+
+<PublicLayout
+  title="Contact Car Mechanic Near JK Garden | Gohana-Panipat Road"
+  description="Visit Mahadev Mechanical Car Garage near JK Garden, Gohana-Panipat Road, Gohana, Haryana. Book car service, get Google Maps directions, or send an enquiry."
+  canonicalPath="/contact"
+  ogImage={ogExterior.src}
+  settings={settings}
+  services={services}
+>
+  <section class="bg-surface border-b border-border py-10 lg:py-14">
+    <div class="container-site">
+      <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Contact', href: '/contact' }]} />
+      <div class="max-w-2xl">
+        <p class="eyebrow">Contact &amp; Directions</p>
+        <h1 class="mt-3 text-3xl sm:text-5xl font-bold text-ink">
+          Visit or Message the Workshop
+        </h1>
+        <p class="mt-4 text-[1rem] text-ink-secondary">
+          Located near JK Garden on Gohana-Panipat Road. Send a service enquiry below for scheduling, pricing confirmation, or vehicle inspection questions.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-pad bg-canvas border-b border-border">
+    <div class="container-site">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <!-- Contact Information Column -->
+        <div class="lg:col-span-5 space-y-6">
+          <div class="border border-border bg-surface p-6 sm:p-7 space-y-6">
+            <div>
+              <h2 class="text-xs font-display font-bold uppercase tracking-[0.1em] text-brand">
+                Address &amp; Landmark
+              </h2>
+              <p class="mt-2 font-display font-semibold text-lg text-ink">
+                {settings.business_name}
+              </p>
+              <p class="mt-1 text-[0.95rem] text-ink-secondary">
+                {settings.address}
+              </p>
+              <a
+                href={settings.maps_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="mt-4 btn-secondary w-full sm:w-auto"
+              >
+                <Icons name="map-pin" class="w-4 h-4 text-brand" />
+                Open Google Maps Directions
+              </a>
+            </div>
+
+            <div class="pt-5 border-t border-border space-y-3">
+              <h2 class="text-xs font-display font-bold uppercase tracking-[0.1em] text-ink-muted">
+                Direct Contact
+              </h2>
+
+              {telHref ? (
+                <a href={telHref} class="flex items-center gap-3 text-ink font-semibold no-underline hover:text-brand tabular-nums">
+                  <Icons name="phone" class="w-4 h-4 text-brand shrink-0" />
+                  <span>{settings.phone}</span>
+                </a>
+              ) : (
+                <p class="text-sm text-ink-secondary">
+                  Phone number will appear here once updated in the workshop admin settings. Please use the enquiry form in the meantime.
+                </p>
+              )}
+
+              {whatsappHref && (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="flex items-center gap-3 text-ink font-semibold no-underline hover:text-brand"
+                >
+                  <Icons name="whatsapp" class="w-4 h-4 text-brand shrink-0" />
+                  <span>Chat on WhatsApp</span>
+                </a>
+              )}
+
+              {settings.email && (
+                <a
+                  href={`mailto:${settings.email}`}
+                  class="flex items-center gap-3 text-ink font-semibold no-underline hover:text-brand break-all"
+                >
+                  <Icons name="mail" class="w-4 h-4 text-brand shrink-0" />
+                  <span>{settings.email}</span>
+                </a>
+              )}
+            </div>
+
+            <div class="pt-5 border-t border-border">
+              <h2 class="text-xs font-display font-bold uppercase tracking-[0.1em] text-ink-muted mb-3">
+                Opening Hours
+              </h2>
+              {hours.length > 0 ? (
+                hours.every((e) => !e.closed && e.open === hours[0].open && e.close === hours[0].close) ? (
+                  <p class="text-sm text-ink font-medium tabular-nums">
+                    Daily: {formatDisplayTime(hours[0].open)} – {formatDisplayTime(hours[0].close)}
+                  </p>
+                ) : (
+                  <dl class="space-y-1.5 text-sm">
+                    {hours.map((entry) => (
+                      <div class="flex justify-between gap-4 border-b border-border/60 pb-1 last:border-b-0">
+                        <dt class="text-ink-secondary">{entry.day}</dt>
+                        <dd class="text-ink font-medium tabular-nums">
+                          {entry.closed ? 'Closed' : `${formatDisplayTime(entry.open)} – ${formatDisplayTime(entry.close)}`}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )
+              ) : (
+                <p class="text-sm text-ink-secondary">
+                  Daily: 9:00 AM – 7:00 PM
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div class="border border-border p-5 bg-canvas">
+            <h2 class="text-xs font-display font-bold uppercase tracking-[0.1em] text-ink-muted">
+              Serving Drivers From
+            </h2>
+            <p class="mt-2 text-sm text-ink-secondary leading-relaxed">
+              {NEARBY_AREAS.join(', ')} and all nearby surrounding areas to these cities.
+            </p>
+          </div>
+        </div>
+
+        <!-- Enquiry Form Column -->
+        <div class="lg:col-span-7" id="enquiry-form">
+          <h2 class="font-display font-bold text-2xl text-ink mb-2">
+            Service Enquiry Form
+          </h2>
+          <p class="text-[0.95rem] text-ink-secondary mb-5">
+            Leave your name, mobile number, and vehicle details. We use this only to call you back regarding your car.
+          </p>
+          <EnquiryForm
+            client:load
+            services={services}
+            sourcePage="contact"
+            whatsappNumber={settings.whatsapp}
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Google Maps Section -->
+  <section class="section-pad bg-surface" aria-labelledby="map-heading">
+    <div class="container-site">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <p class="eyebrow">Directions</p>
+          <h2 id="map-heading" class="mt-2 text-2xl sm:text-3xl font-bold text-ink">
+            Find Us Near JK Garden
+          </h2>
+        </div>
+        <a
+          href={settings.maps_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-primary shrink-0"
+        >
+          Launch Google Maps
+          <Icons name="arrow-up-right" class="w-4 h-4" />
+        </a>
+      </div>
+
+      {hasEmbed ? (
+        <div class="border border-border bg-canvas">
+          <iframe
+            src={settings.maps_embed_url}
+            title="Google Maps location for Mahadev Mechanical Car Garage near JK Garden, Gohana"
+            width="100%"
+            height="380"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            class="block w-full border-0"
+          />
+        </div>
+      ) : (
+        <div class="border border-border bg-canvas p-8 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          <div>
+            <p class="font-display font-semibold text-lg text-ink">
+              Near JK Garden, Gohana-Panipat Road, Gohana, Haryana
+            </p>
+            <p class="mt-2 text-sm text-ink-secondary max-w-xl">
+              Use Google Maps directions for turn-by-turn navigation from Gohana town, Panipat Road, Baroda, or Khanpur Kalan. An interactive map embed can also be pasted inside the Admin Settings panel.
+            </p>
+          </div>
+          <a
+            href={settings.maps_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-secondary shrink-0"
+          >
+            Get Directions
+          </a>
+        </div>
+      )}
+    </div>
+  </section>
+
+  <!-- Sync query param ?service= into enquiry form select after client load -->
+  <script is:inline>
+    (() => {
+      const slug = new URLSearchParams(window.location.search).get('service');
+      if (!slug) return;
+      const trySelect = (attempts = 0) => {
+        const select = document.getElementById('enq-service-contact');
+        if (select) {
+          const exists = Array.from(select.options).some((opt) => opt.value === slug);
+          if (exists) {
+            select.value = slug;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          return;
+        }
+        if (attempts < 20) setTimeout(() => trySelect(attempts + 1), 100);
+      };
+      trySelect();
+    })();
+  </script>
+</PublicLayout>

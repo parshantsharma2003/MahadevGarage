@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import ServicesManager from '../../components/admin/ServicesManager.jsx';
+---
+
+<AdminLayout
+  title="Services Management | Admin | Mahadev Mechanical Car Garage"
+  description="Manage services, pricing, images, and SEO metadata."
+  canonicalPath="/admin/services"
+>
+  <ServicesManager client:only="react" />
+</AdminLayout>

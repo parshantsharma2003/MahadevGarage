@@ -1,0 +1,12 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import SettingsManager from '../../components/admin/SettingsManager.jsx';
+---
+
+<AdminLayout
+  title="Workshop Settings | Admin | Mahadev Mechanical Car Garage"
+  description="Manage business contact info, Maps link, opening hours, and social links."
+  canonicalPath="/admin/settings"
+>
+  <SettingsManager client:only="react" />
+</AdminLayout>

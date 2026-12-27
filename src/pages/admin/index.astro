@@ -1,0 +1,16 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+
+<AdminLayout
+  title="Admin Portal | Mahadev Mechanical Car Garage"
+  description="Protected administration portal redirect."
+  canonicalPath="/admin"
+>
+  <script is:inline>
+    window.location.replace('/admin/dashboard');
+  </script>
+  <div class="min-h-screen bg-surface flex items-center justify-center p-6 text-sm text-ink-secondary">
+    Redirecting to <a href="/admin/dashboard" class="ml-1 underline text-ink">Admin Dashboard</a>...
+  </div>
+</AdminLayout>
