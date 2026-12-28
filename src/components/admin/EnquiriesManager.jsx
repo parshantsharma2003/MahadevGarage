@@ -134,11 +134,11 @@ function EnquiriesManagerInner() {
   const statusMeta = (status) => {
     const label = ENQUIRY_STATUSES.find((s) => s.value === status)?.label || status;
     switch (status) {
-      case 'new': return { label, cls: 'bg-brand-subtle text-brand border-brand' };
-      case 'contacted': return { label, cls: 'bg-[#fefce8] text-[#854d0e] border-[#fde047]' };
-      case 'in_progress': return { label, cls: 'bg-[#eff6ff] text-[#1d4ed8] border-[#93c5fd]' };
-      case 'completed': return { label, cls: 'bg-[#f1f8f4] text-[#14532d] border-[#86efac]' };
-      case 'cancelled': return { label, cls: 'bg-surface text-ink-muted border-border-strong' };
+      case 'New': return { label, cls: 'bg-brand-subtle text-brand border-brand' };
+      case 'Contacted': return { label, cls: 'bg-[#fefce8] text-[#854d0e] border-[#fde047]' };
+      case 'In Progress': return { label, cls: 'bg-[#eff6ff] text-[#1d4ed8] border-[#93c5fd]' };
+      case 'Completed': return { label, cls: 'bg-[#f1f8f4] text-[#14532d] border-[#86efac]' };
+      case 'Cancelled': return { label, cls: 'bg-surface text-ink-muted border-border-strong' };
       default: return { label, cls: 'bg-surface text-ink border-border-strong' };
     }
   };

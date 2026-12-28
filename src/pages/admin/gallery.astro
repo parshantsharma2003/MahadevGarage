@@ -1,6 +1,26 @@
 ---
+import { getImage } from 'astro:assets';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import GalleryManager from '../../components/admin/GalleryManager.jsx';
+import { REAL_GALLERY_ITEMS } from '../../lib/realGallery.js';
+
+const existingPhotos = await Promise.all(
+  REAL_GALLERY_ITEMS.map(async (item, idx) => {
+    const optimized = await getImage({
+      src: item.asset,
+      width: 1080,
+      format: 'webp',
+      quality: 80,
+    });
+    return {
+      title: item.title,
+      description: item.description || '',
+      category: item.category || 'Workshop',
+      src: optimized.src,
+      sort_order: (idx + 1) * 10,
+    };
+  })
+);
 ---
 
 <AdminLayout
@@ -8,5 +28,5 @@ import GalleryManager from '../../components/admin/GalleryManager.jsx';
   description="Upload, optimize, reorder, publish, and manage gallery photographs."
   canonicalPath="/admin/gallery"
 >
-  <GalleryManager client:only="react" />
+  <GalleryManager client:only="react" existingPhotos={existingPhotos} />
 </AdminLayout>

@@ -71,7 +71,7 @@ export function validateEnquiry(raw) {
       source_page,
       damage_type,
       damage_photos,
-      status: 'new',
+      status: 'New',
       admin_notes: '',
     },
   };

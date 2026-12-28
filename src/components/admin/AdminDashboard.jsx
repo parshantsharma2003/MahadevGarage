@@ -41,9 +41,9 @@ export default function AdminDashboard() {
       const allEnq = enqRes.data || [];
       setStats({
         totalEnquiries: allEnq.length,
-        newEnquiries: allEnq.filter((e) => e.status === 'new').length,
-        pendingEnquiries: allEnq.filter((e) => e.status === 'contacted' || e.status === 'in_progress').length,
-        completedEnquiries: allEnq.filter((e) => e.status === 'completed').length,
+        newEnquiries: allEnq.filter((e) => e.status === 'New').length,
+        pendingEnquiries: allEnq.filter((e) => e.status === 'Contacted' || e.status === 'In Progress').length,
+        completedEnquiries: allEnq.filter((e) => e.status === 'Completed').length,
         publishedServices: svcRes.count ?? 0,
         galleryImages: galRes.count ?? 0,
       });
@@ -70,11 +70,11 @@ export default function AdminDashboard() {
 
   const statusLabel = (s) => {
     const map = {
-      new: 'New',
-      contacted: 'Contacted',
-      in_progress: 'In Progress',
-      completed: 'Completed',
-      cancelled: 'Cancelled',
+      New: 'New',
+      Contacted: 'Contacted',
+      'In Progress': 'In Progress',
+      Completed: 'Completed',
+      Cancelled: 'Cancelled',
     };
     return map[s] || s;
   };

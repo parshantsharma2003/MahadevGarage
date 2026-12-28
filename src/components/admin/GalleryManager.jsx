@@ -5,7 +5,7 @@ import { GALLERY_CATEGORIES } from '../../data/business.js';
 import { validateGalleryMeta, validateImageFile } from '../../lib/validation.js';
 import { optimizeImageForUpload } from '../../lib/imageOptimizer.js';
 
-function GalleryManagerInner() {
+function GalleryManagerInner({ existingPhotos = [] }) {
   const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -16,6 +16,7 @@ function GalleryManagerInner() {
   const [defaultDescription, setDefaultDescription] = useState('');
   const [publishOnUpload, setPublishOnUpload] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [importingExisting, setImportingExisting] = useState(false);
   const [progressText, setProgressText] = useState('');
 
   const [editingId, setEditingId] = useState(null);
@@ -231,6 +232,98 @@ function GalleryManagerInner() {
     await loadImages();
   };
 
+  const handleImportExisting = async () => {
+    if (!existingPhotos.length) return;
+    if (
+      !window.confirm(
+        `Import all ${existingPhotos.length} existing workshop photographs into Supabase Storage (garage-gallery) and public.gallery?`
+      )
+    ) {
+      return;
+    }
+
+    setError('');
+    setFeedback('');
+    setImportingExisting(true);
+
+    const existingTitles = new Set(
+      images.map((item) => (item.title || '').trim().toLowerCase())
+    );
+    let successCount = 0;
+    const failedMessages = [];
+
+    for (let i = 0; i < existingPhotos.length; i += 1) {
+      const photo = existingPhotos[i];
+      if (existingTitles.has((photo.title || '').trim().toLowerCase())) {
+        continue;
+      }
+
+      setProgressText(`Importing ${i + 1} of ${existingPhotos.length}: ${photo.title}`);
+
+      try {
+        const response = await fetch(photo.src);
+        if (!response.ok) {
+          failedMessages.push(`${photo.title}: HTTP ${response.status}`);
+          continue;
+        }
+        const blob = await response.blob();
+        const contentType = blob.type || 'image/webp';
+        const ext = contentType === 'image/jpeg' ? 'jpg' : contentType === 'image/png' ? 'png' : 'webp';
+        const token = `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 8)}`;
+        const mainPath = `workshop/${token}.${ext}`;
+
+        const { error: upErr } = await supabase.storage
+          .from('garage-gallery')
+          .upload(mainPath, blob, {
+            contentType,
+            cacheControl: '31536000',
+            upsert: false,
+          });
+
+        if (upErr) {
+          failedMessages.push(`${photo.title}: ${upErr.message}`);
+          continue;
+        }
+
+        const mainUrl = supabase.storage.from('garage-gallery').getPublicUrl(mainPath).data?.publicUrl;
+
+        const { error: insErr } = await supabase.from('gallery').insert([
+          {
+            title: photo.title.slice(0, 120),
+            description: (photo.description || '').slice(0, 400),
+            category: photo.category || 'Workshop',
+            image_url: mainUrl,
+            published: true,
+            sort_order: photo.sort_order ?? (i + 1) * 10,
+          },
+        ]);
+
+        if (insErr) {
+          await supabase.storage.from('garage-gallery').remove([mainPath]);
+          failedMessages.push(`${photo.title}: ${insErr.message}`);
+          continue;
+        }
+
+        successCount += 1;
+      } catch (err) {
+        failedMessages.push(`${photo.title}: ${err?.message || 'Network error'}`);
+      }
+    }
+
+    setImportingExisting(false);
+    setProgressText('');
+
+    if (successCount > 0) {
+      setFeedback(
+        `Imported ${successCount} workshop photograph${successCount === 1 ? '' : 's'} into garage-gallery and public.gallery.`
+      );
+    }
+    if (failedMessages.length > 0) {
+      setError(`Some photos failed to import: ${failedMessages.slice(0, 5).join(' | ')}`);
+    }
+    await loadImages();
+  };
+
   return (
     <div className="space-y-8">
       <p className="text-sm text-ink-secondary max-w-3xl">
@@ -309,8 +402,29 @@ function GalleryManagerInner() {
       {loading ? (
         <div className="p-8 bg-canvas border border-border text-sm text-ink-muted">Loading gallery photos...</div>
       ) : images.length === 0 ? (
-        <div className="p-8 bg-canvas border border-border text-sm text-ink-secondary">
-          No photographs uploaded to <code className="bg-surface px-1 border border-border text-xs">public.gallery</code> yet. Upload photographs above to manage them in Supabase Storage.
+        <div className="p-8 bg-canvas border border-border text-sm text-ink-secondary space-y-4">
+          <p>
+            No photographs uploaded to <code className="bg-surface px-1 border border-border text-xs">public.gallery</code> yet.
+            The {existingPhotos.length || 37} workshop photographs currently shown on the public{' '}
+            <code className="bg-surface px-1 border border-border text-xs">/gallery</code> page are bundled statically until uploaded or imported into Supabase Storage.
+          </p>
+          {existingPhotos.length > 0 && (
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={handleImportExisting}
+                disabled={importingExisting || uploading}
+                className="btn-primary py-2 px-4 text-xs disabled:opacity-60"
+              >
+                {importingExisting
+                  ? 'Importing Photos...'
+                  : `Import ${existingPhotos.length} Existing Gallery Photos`}
+              </button>
+              {importingExisting && progressText && (
+                <span className="text-xs text-ink-muted">{progressText}</span>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -406,10 +520,10 @@ function GalleryManagerInner() {
   );
 }
 
-export default function GalleryManager() {
+export default function GalleryManager({ existingPhotos = [] }) {
   return (
     <AdminShell active="gallery" title="Gallery Management">
-      <GalleryManagerInner />
+      <GalleryManagerInner existingPhotos={existingPhotos} />
     </AdminShell>
   );
 }

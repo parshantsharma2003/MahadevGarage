@@ -54,7 +54,7 @@ export default function AdminShell({ active = 'dashboard', title = 'Admin Dashbo
       const { count } = await supabase
         .from('enquiries')
         .select('id', { count: 'exact', head: true })
-        .eq('status', 'new');
+        .eq('status', 'New');
       if (activeMount && typeof count === 'number') setNewEnquiries(count);
     };
 
@@ -178,7 +178,7 @@ export default function AdminShell({ active = 'dashboard', title = 'Admin Dashbo
               rel="noopener noreferrer"
               className="btn-secondary py-2 px-3 text-xs w-full"
             >
-              View Public Site &nearr;
+              View Public Site ↗
             </a>
             <button
               type="button"

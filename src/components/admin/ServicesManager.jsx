@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
 import { extractStoragePath, supabase } from '../../lib/supabase.js';
+import { DEFAULT_SERVICES } from '../../data/business.js';
 import { formatPriceMeta, slugify } from '../../lib/format.js';
 import { validateImageFile, validateService } from '../../lib/validation.js';
 import { optimizeImageForUpload } from '../../lib/imageOptimizer.js';
@@ -43,6 +44,7 @@ function ServicesManagerInner() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
 
@@ -218,6 +220,40 @@ function ServicesManagerInner() {
       await supabase.storage.from('service-images').remove([storagePath]);
     }
     setFeedback(`Deleted "${service.name}".`);
+    await loadServices();
+  };
+
+  const handleImportDefaults = async () => {
+    if (!window.confirm(`Import all ${DEFAULT_SERVICES.length} existing website services into public.services?`)) return;
+    setError('');
+    setFeedback('');
+    setImporting(true);
+
+    const rows = DEFAULT_SERVICES.map((svc) => ({
+      name: svc.name,
+      slug: svc.slug,
+      description: svc.description,
+      price: svc.price,
+      price_label: svc.price_label,
+      features: Array.isArray(svc.features) ? svc.features : [],
+      image_url: svc.image_url || null,
+      seo_title: svc.seo_title || '',
+      seo_description: svc.seo_description || '',
+      published: true,
+    }));
+
+    const { error: importError } = await supabase
+      .from('services')
+      .upsert(rows, { onConflict: 'slug', ignoreDuplicates: true });
+
+    setImporting(false);
+
+    if (importError) {
+      setError(`Could not import services: ${importError.message}`);
+      return;
+    }
+
+    setFeedback(`Imported ${rows.length} services into public.services. You can now edit prices, descriptions, photos, and visibility here.`);
     await loadServices();
   };
 
@@ -444,8 +480,24 @@ function ServicesManagerInner() {
               })}
               {services.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-8 text-center text-ink-muted">
-                    No services found in <code className="bg-surface px-1 border border-border text-xs">public.services</code> yet. Click &ldquo;Add Service&rdquo; to create your first entry.
+                  <td colSpan={4} className="px-6 py-10 text-center text-ink-secondary space-y-4">
+                    <p>
+                      No services found in <code className="bg-surface px-1 border border-border text-xs">public.services</code> yet.
+                      The public website currently displays the 6 built-in baseline services until you save them in Supabase.
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleImportDefaults}
+                        disabled={importing}
+                        className="btn-primary py-2 px-4 text-xs disabled:opacity-60"
+                      >
+                        {importing ? 'Importing...' : `Import ${DEFAULT_SERVICES.length} Existing Services`}
+                      </button>
+                      <button type="button" onClick={openNew} className="btn-secondary py-2 px-4 text-xs">
+                        + Add Blank Service
+                      </button>
+                    </div>
                   </td>
                 </tr>
               )}
