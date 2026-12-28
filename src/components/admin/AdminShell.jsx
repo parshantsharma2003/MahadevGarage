@@ -50,15 +50,25 @@ export default function AdminShell({ active = 'dashboard', title = 'Admin Dashbo
       setUser(sessionUser);
       setStatus('authorized');
 
-      // Non-blocking badge count for new enquiries
-      const { count } = await supabase
-        .from('enquiries')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'New');
-      if (activeMount && typeof count === 'number') setNewEnquiries(count);
+      // Skip redundant head query on pages that already fetch all enquiries and publish the count
+      if (active !== 'dashboard' && active !== 'enquiries') {
+        const { count } = await supabase
+          .from('enquiries')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'New');
+        if (activeMount && typeof count === 'number') setNewEnquiries(count);
+      }
     };
 
     verify();
+
+    const onEnquiryCountUpdate = (event) => {
+      const nextCount = event?.detail?.newCount;
+      if (activeMount && typeof nextCount === 'number') {
+        setNewEnquiries(nextCount);
+      }
+    };
+    window.addEventListener('mahadev:enquiries-count', onEnquiryCountUpdate);
 
     const authListener = supabase?.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
@@ -73,10 +83,11 @@ export default function AdminShell({ active = 'dashboard', title = 'Admin Dashbo
 
     return () => {
       activeMount = false;
+      window.removeEventListener('mahadev:enquiries-count', onEnquiryCountUpdate);
       authListener?.data?.subscription?.unsubscribe?.();
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [active]);
 
   const handleLogout = async () => {
     if (supabase) await supabase.auth.signOut();

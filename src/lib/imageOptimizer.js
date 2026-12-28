@@ -1,6 +1,6 @@
 /**
  * Client-side image optimization using browser Canvas API.
- * Generates a resized WebP main image (max 1600px) and thumbnail variant (max 640px)
+ * Generates a resized WebP main image (max 1600px) and optional thumbnail variant (max 640px)
  * prior to uploading to Supabase Storage. Falls back safely if browser cannot decode/encode.
  */
 
@@ -23,7 +23,7 @@ async function renderResized(bitmap, maxWidth, quality) {
   return canvasToWebP(canvas, quality);
 }
 
-export async function optimizeImageForUpload(file) {
+export async function optimizeImageForUpload(file, { generateThumb = false } = {}) {
   const extMap = {
     'image/jpeg': 'jpg',
     'image/png': 'png',
@@ -46,7 +46,8 @@ export async function optimizeImageForUpload(file) {
   try {
     bitmap = await createImageBitmap(file);
     const mainWebp = await renderResized(bitmap, 1600, 0.82);
-    const thumbWebp = bitmap.width > 640 ? await renderResized(bitmap, 640, 0.78) : null;
+    const thumbWebp =
+      generateThumb && bitmap.width > 640 ? await renderResized(bitmap, 640, 0.78) : null;
 
     if (mainWebp && mainWebp.size > 0 && mainWebp.size < file.size * 1.15) {
       return {

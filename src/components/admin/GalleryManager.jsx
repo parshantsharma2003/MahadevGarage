@@ -21,6 +21,8 @@ function GalleryManagerInner({ existingPhotos = [] }) {
 
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [busyId, setBusyId] = useState(null);
 
   const loadImages = async () => {
     setLoading(true);
@@ -134,15 +136,20 @@ function GalleryManagerInner({ existingPhotos = [] }) {
 
   const togglePublish = async (item) => {
     setError('');
+    setBusyId(item.id);
+    const nextPublished = !item.published;
     const { error: updErr } = await supabase
       .from('gallery')
-      .update({ published: !item.published })
+      .update({ published: nextPublished })
       .eq('id', item.id);
+    setBusyId(null);
     if (updErr) {
       setError(`Could not update visibility: ${updErr.message}`);
       return;
     }
-    await loadImages();
+    setImages((prev) =>
+      prev.map((row) => (row.id === item.id ? { ...row, published: nextPublished } : row))
+    );
   };
 
   const moveOrder = async (idx, direction) => {
@@ -156,15 +163,27 @@ function GalleryManagerInner({ existingPhotos = [] }) {
     const newCurrentOrder = currentOrder === swapOrder ? swapOrder + direction : swapOrder;
     const newSwapOrder = currentOrder === swapOrder ? currentOrder - direction : currentOrder;
 
+    setBusyId(current.id);
     const [r1, r2] = await Promise.all([
       supabase.from('gallery').update({ sort_order: newCurrentOrder }).eq('id', current.id),
       supabase.from('gallery').update({ sort_order: newSwapOrder }).eq('id', swap.id),
     ]);
+    setBusyId(null);
+
     if (r1.error || r2.error) {
       setError(`Could not update sort order: ${(r1.error || r2.error).message}`);
       return;
     }
-    await loadImages();
+
+    setImages((prev) => {
+      const next = prev.map((row) => {
+        if (row.id === current.id) return { ...row, sort_order: newCurrentOrder };
+        if (row.id === swap.id) return { ...row, sort_order: newSwapOrder };
+        return row;
+      });
+      next.sort((a, b) => (a.sort_order ?? 100) - (b.sort_order ?? 100));
+      return next;
+    });
   };
 
   const startEdit = (item) => {
@@ -186,34 +205,44 @@ function GalleryManagerInner({ existingPhotos = [] }) {
       return;
     }
 
+    const updatedFields = {
+      title: check.data.title,
+      description: check.data.description,
+      category: check.data.category,
+      sort_order: check.data.sort_order,
+      published: check.data.published,
+    };
+
+    setBusyId(id);
     const { error: updError } = await supabase
       .from('gallery')
-      .update({
-        title: check.data.title,
-        description: check.data.description,
-        category: check.data.category,
-        sort_order: check.data.sort_order,
-        published: check.data.published,
-      })
+      .update(updatedFields)
       .eq('id', id);
+    setBusyId(null);
 
     if (updError) {
       setError(`Could not update photo: ${updError.message}`);
       return;
     }
 
+    setImages((prev) => {
+      const next = prev.map((row) => (row.id === id ? { ...row, ...updatedFields } : row));
+      next.sort((a, b) => (a.sort_order ?? 100) - (b.sort_order ?? 100));
+      return next;
+    });
     setEditingId(null);
     setEditDraft(null);
     setFeedback('Photograph details saved.');
-    await loadImages();
   };
 
   const handleDelete = async (item) => {
     if (!window.confirm(`Delete "${item.title}" permanently from garage-gallery storage?`)) return;
     setError('');
+    setBusyId(item.id);
 
     const { error: delError } = await supabase.from('gallery').delete().eq('id', item.id);
     if (delError) {
+      setBusyId(null);
       setError(`Could not delete record: ${delError.message}`);
       return;
     }
@@ -222,14 +251,16 @@ function GalleryManagerInner({ existingPhotos = [] }) {
     if (storagePath) {
       const { error: rmError } = await supabase.storage.from('garage-gallery').remove([storagePath]);
       if (rmError) {
+        setBusyId(null);
+        setImages((prev) => prev.filter((row) => row.id !== item.id));
         setError(`Record deleted, but storage file could not be removed: ${rmError.message}`);
-        await loadImages();
         return;
       }
     }
 
+    setBusyId(null);
+    setImages((prev) => prev.filter((row) => row.id !== item.id));
     setFeedback(`Deleted "${item.title}" and its storage file.`);
-    await loadImages();
   };
 
   const handleImportExisting = async () => {
@@ -324,12 +355,32 @@ function GalleryManagerInner({ existingPhotos = [] }) {
     await loadImages();
   };
 
+  const publishedCount = images.filter((i) => i.published).length;
+  const categoriesInUse = ['All', ...Array.from(new Set(images.map((i) => i.category || 'Workshop')))];
+  const visibleImages =
+    activeCategory === 'All'
+      ? images
+      : images.filter((i) => (i.category || 'Workshop') === activeCategory);
+
   return (
     <div className="space-y-8">
-      <p className="text-sm text-ink-secondary max-w-3xl">
-        Upload single or multiple genuine workshop photographs (JPEG, PNG, WebP, or AVIF, max 5 MB each) to the{' '}
-        <code className="bg-canvas px-1 border border-border text-xs">garage-gallery</code> bucket. Images are automatically resized to optimized WebP before upload.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-ink-secondary max-w-3xl">
+          {images.length > 0
+            ? `${images.length} total • ${publishedCount} published • ${images.length - publishedCount} hidden in garage-gallery`
+            : 'Upload single or multiple genuine workshop photographs (JPEG, PNG, WebP, or AVIF, max 5 MB each) to the garage-gallery bucket.'}
+        </p>
+        {images.length > 0 && (
+          <button
+            type="button"
+            onClick={loadImages}
+            disabled={loading}
+            className="btn-secondary py-2 px-3 text-xs"
+          >
+            Refresh
+          </button>
+        )}
+      </div>
 
       {error && (
         <div role="alert" className="p-3.5 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d]">
@@ -427,93 +478,134 @@ function GalleryManagerInner({ existingPhotos = [] }) {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {images.map((item, idx) => (
-            <div key={item.id} className="bg-canvas border border-border flex flex-col">
-              <div className="relative aspect-[4/3] bg-surface overflow-hidden">
-                <img
-                  src={item.image_url}
-                  alt={item.title}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
-                />
-                <span className="absolute top-2 left-2 px-2 py-0.5 bg-canvas/90 border border-border text-[0.65rem] font-display font-bold tabular-nums text-ink">
-                  #{idx + 1} (order {item.sort_order})
-                </span>
-              </div>
-
-              {editingId === item.id && editDraft ? (
-                <div className="p-4 space-y-2.5 text-sm">
-                  <input value={editDraft.title} onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })} className="field-input py-1.5 text-sm" placeholder="Title *" />
-                  <textarea value={editDraft.description} onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })} rows={2} className="field-input py-1.5 text-sm" placeholder="Description" />
-                  <div className="flex gap-2">
-                    <select value={editDraft.category} onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })} className="field-input py-1.5 text-sm">
-                      {GALLERY_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-                    </select>
-                    <input type="number" min="0" value={editDraft.sort_order} onChange={(e) => setEditDraft({ ...editDraft, sort_order: e.target.value })} className="field-input py-1.5 text-sm w-20 tabular-nums" />
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
-                    <input type="checkbox" checked={editDraft.published} onChange={(e) => setEditDraft({ ...editDraft, published: e.target.checked })} className="accent-[#b91c1c]" />
-                    Published
-                  </label>
-                  <div className="flex gap-2 pt-1">
-                    <button type="button" onClick={() => saveEdit(item.id)} className="btn-primary py-1.5 px-3 text-xs">Save</button>
-                    <button type="button" onClick={() => setEditingId(null)} className="btn-secondary py-1.5 px-3 text-xs">Cancel</button>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[0.6875rem] font-display uppercase tracking-[0.08em] text-brand font-semibold">
-                        {item.category}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => togglePublish(item)}
-                        className={`text-[0.65rem] font-display font-semibold uppercase px-2 py-0.5 border cursor-pointer ${
-                          item.published
-                            ? 'bg-[#f1f8f4] border-[#15803d] text-[#14532d]'
-                            : 'bg-surface border-border-strong text-ink-muted'
-                        }`}
-                      >
-                        {item.published ? 'Published' : 'Hidden'}
-                      </button>
-                    </div>
-                    <p className="font-semibold text-ink mt-1.5">{item.title}</p>
-                    {item.description && <p className="text-xs text-ink-secondary mt-1">{item.description}</p>}
-                  </div>
-
-                  <div className="pt-3 border-t border-border flex items-center justify-between text-xs font-semibold">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveOrder(idx, -1)}
-                        className="px-2 py-0.5 border border-border-strong text-ink disabled:opacity-40 cursor-pointer"
-                        aria-label={`Move ${item.title} earlier`}
-                      >
-                        &uarr;
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === images.length - 1}
-                        onClick={() => moveOrder(idx, 1)}
-                        className="px-2 py-0.5 border border-border-strong text-ink disabled:opacity-40 cursor-pointer"
-                        aria-label={`Move ${item.title} later`}
-                      >
-                        &darr;
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <button type="button" onClick={() => startEdit(item)} className="text-ink hover:text-brand cursor-pointer">Edit</button>
-                      <button type="button" onClick={() => handleDelete(item)} className="text-brand hover:underline cursor-pointer">Delete</button>
-                    </div>
-                  </div>
-                </div>
-              )}
+        <div className="space-y-5">
+          {categoriesInUse.length > 2 && (
+            <div className="flex flex-wrap gap-2 border-b border-border pb-3">
+              {categoriesInUse.map((cat) => {
+                const count =
+                  cat === 'All'
+                    ? images.length
+                    : images.filter((i) => (i.category || 'Workshop') === cat).length;
+                const isSelected = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`px-3 py-1.5 text-xs font-display font-semibold border cursor-pointer rounded-[2px] ${
+                      isSelected
+                        ? 'bg-ink text-white border-ink'
+                        : 'bg-canvas text-ink-secondary border-border-strong hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
             </div>
-          ))}
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {visibleImages.map((item, idx) => (
+              <div
+                key={item.id}
+                className={`bg-canvas border border-border flex flex-col ${
+                  busyId === item.id ? 'opacity-60 pointer-events-none' : ''
+                }`}
+              >
+                <div className="relative aspect-[4/3] bg-surface overflow-hidden">
+                  <img
+                    src={item.image_url}
+                    alt={item.title}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  <span className="absolute top-2 left-2 px-2 py-0.5 bg-canvas/90 border border-border text-[0.65rem] font-display font-bold tabular-nums text-ink">
+                    #{idx + 1} (order {item.sort_order})
+                  </span>
+                </div>
+
+                {editingId === item.id && editDraft ? (
+                  <div className="p-4 space-y-2.5 text-sm">
+                    <input value={editDraft.title} onChange={(e) => setEditDraft({ ...editDraft, title: e.target.value })} className="field-input py-1.5 text-sm" placeholder="Title *" />
+                    <textarea value={editDraft.description} onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })} rows={2} className="field-input py-1.5 text-sm" placeholder="Description" />
+                    <div className="flex gap-2">
+                      <select value={editDraft.category} onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })} className="field-input py-1.5 text-sm">
+                        {GALLERY_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                      </select>
+                      <input type="number" min="0" value={editDraft.sort_order} onChange={(e) => setEditDraft({ ...editDraft, sort_order: e.target.value })} className="field-input py-1.5 text-sm w-20 tabular-nums" />
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                      <input type="checkbox" checked={editDraft.published} onChange={(e) => setEditDraft({ ...editDraft, published: e.target.checked })} className="accent-[#b91c1c]" />
+                      Published
+                    </label>
+                    <div className="flex gap-2 pt-1">
+                      <button type="button" onClick={() => saveEdit(item.id)} className="btn-primary py-1.5 px-3 text-xs">Save</button>
+                      <button type="button" onClick={() => setEditingId(null)} className="btn-secondary py-1.5 px-3 text-xs">Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[0.6875rem] font-display uppercase tracking-[0.08em] text-brand font-semibold">
+                          {item.category}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => togglePublish(item)}
+                          className={`text-[0.65rem] font-display font-semibold uppercase px-2 py-0.5 border cursor-pointer ${
+                            item.published
+                              ? 'bg-[#f1f8f4] border-[#15803d] text-[#14532d]'
+                              : 'bg-surface border-border-strong text-ink-muted'
+                          }`}
+                        >
+                          {item.published ? 'Published' : 'Hidden'}
+                        </button>
+                      </div>
+                      <p className="font-semibold text-ink mt-1.5">{item.title}</p>
+                      {item.description && <p className="text-xs text-ink-secondary mt-1">{item.description}</p>}
+                    </div>
+
+                    <div className="pt-3 border-t border-border flex items-center justify-between text-xs font-semibold">
+                      <div className="flex items-center gap-2">
+                        {activeCategory === 'All' ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveOrder(idx, -1)}
+                              className="px-2 py-0.5 border border-border-strong text-ink disabled:opacity-40 cursor-pointer"
+                              aria-label={`Move ${item.title} earlier`}
+                            >
+                              &uarr;
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === visibleImages.length - 1}
+                              onClick={() => moveOrder(idx, 1)}
+                              className="px-2 py-0.5 border border-border-strong text-ink disabled:opacity-40 cursor-pointer"
+                              aria-label={`Move ${item.title} later`}
+                            >
+                              &darr;
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[0.65rem] font-normal text-ink-muted">
+                            Switch to All to reorder
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button type="button" onClick={() => startEdit(item)} className="text-ink hover:text-brand cursor-pointer">Edit</button>
+                        <button type="button" onClick={() => handleDelete(item)} className="text-brand hover:underline cursor-pointer">Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

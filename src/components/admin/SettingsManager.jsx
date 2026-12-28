@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
 import { supabase } from '../../lib/supabase.js';
+import { DEFAULT_SITE_SETTINGS } from '../../data/business.js';
 import { isSafeHttpsUrl } from '../../lib/format.js';
 import { sanitizeText } from '../../lib/validation.js';
 
@@ -42,6 +43,7 @@ function SettingsManagerInner() {
   const [updatedAt, setUpdatedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
@@ -77,6 +79,7 @@ function SettingsManagerInner() {
         },
       });
       setUpdatedAt(data.updated_at || null);
+      setDirty(false);
     }
     setLoading(false);
   };
@@ -88,6 +91,7 @@ function SettingsManagerInner() {
   const handleField = (event) => {
     const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+    setDirty(true);
   };
 
   const handleSocialField = (event) => {
@@ -96,6 +100,7 @@ function SettingsManagerInner() {
       ...prev,
       social_links: { ...prev.social_links, [name]: value },
     }));
+    setDirty(true);
   };
 
   const handleHourChange = (idx, key, value) => {
@@ -103,6 +108,34 @@ function SettingsManagerInner() {
       ...prev,
       opening_hours: prev.opening_hours.map((row, i) => (i === idx ? { ...row, [key]: value } : row)),
     }));
+    setDirty(true);
+  };
+
+  const applyDailyHours = () => {
+    setForm((prev) => ({
+      ...prev,
+      opening_hours: WEEKDAYS.map((day) => ({
+        day,
+        open: '09:00',
+        close: '19:00',
+        closed: false,
+      })),
+    }));
+    setDirty(true);
+    setFeedback('Applied 9:00 AM – 7:00 PM to all days. Click Save Settings to persist.');
+  };
+
+  const fillVerifiedDefaults = () => {
+    setForm({
+      phone: DEFAULT_SITE_SETTINGS.phone,
+      whatsapp: DEFAULT_SITE_SETTINGS.whatsapp,
+      address: DEFAULT_SITE_SETTINGS.address,
+      maps_url: DEFAULT_SITE_SETTINGS.maps_url,
+      opening_hours: buildInitialHours(DEFAULT_SITE_SETTINGS.opening_hours),
+      social_links: { ...DEFAULT_SITE_SETTINGS.social_links },
+    });
+    setDirty(true);
+    setFeedback('Loaded verified business details into the form. Review and click Save Settings.');
   };
 
   const saveSettings = async (event) => {
@@ -165,6 +198,7 @@ function SettingsManagerInner() {
       return;
     }
 
+    setDirty(false);
     setFeedback('Business settings saved to public.business_settings.');
     await loadSettings();
   };
@@ -178,14 +212,29 @@ function SettingsManagerInner() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-ink-secondary max-w-2xl">
           Manage live business contact information stored in{' '}
-          <code className="bg-canvas px-1 border border-border text-xs">public.business_settings</code>: phone, WhatsApp, address, Google Maps URL, opening hours, and social links.
+          <code className="bg-canvas px-1 border border-border text-xs">public.business_settings</code>.
         </p>
-        {updatedAt && (
-          <p className="text-xs text-ink-muted">
-            Last updated: {new Date(updatedAt).toLocaleString('en-IN')}
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {updatedAt && (
+            <p className="text-xs text-ink-muted">
+              Last updated: {new Date(updatedAt).toLocaleString('en-IN')}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={fillVerifiedDefaults}
+            className="btn-secondary py-1.5 px-3 text-xs"
+          >
+            Fill Verified Defaults
+          </button>
+        </div>
       </div>
+
+      {dirty && (
+        <div className="p-3 bg-[#fefce8] border-l-3 border-[#ca8a04] text-xs text-[#713f12] font-medium">
+          You have unsaved changes. Click <strong>Save Settings</strong> below to update Supabase.
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="p-3.5 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d]">
@@ -241,27 +290,34 @@ function SettingsManagerInner() {
         </div>
 
         <div className="pt-4 border-t border-border">
-          <h2 className="font-display font-bold text-base text-ink mb-2">Opening Hours</h2>
-          <p className="text-xs text-ink-muted mb-4">Use 24-hour format (e.g. 09:00 and 19:00). Leave blank for days you do not want stored.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 className="font-display font-bold text-base text-ink">Opening Hours</h2>
+            <button
+              type="button"
+              onClick={applyDailyHours}
+              className="text-xs font-display font-semibold text-brand hover:underline cursor-pointer"
+            >
+              Apply 9:00 AM – 7:00 PM to all days
+            </button>
+          </div>
+          <p className="text-xs text-ink-muted mb-4">Leave blank for days you do not want stored.</p>
           <div className="space-y-2">
             {form.opening_hours.map((row, idx) => (
               <div key={row.day} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border-b border-border/60 pb-2">
                 <span className="sm:col-span-3 text-sm font-medium text-ink">{row.day}</span>
                 <input
-                  type="text"
+                  type="time"
                   value={row.open}
                   disabled={row.closed}
                   onChange={(e) => handleHourChange(idx, 'open', e.target.value)}
-                  placeholder="09:00"
                   aria-label={`${row.day} opening time`}
                   className="sm:col-span-3 field-input py-1.5 text-sm disabled:bg-surface tabular-nums"
                 />
                 <input
-                  type="text"
+                  type="time"
                   value={row.close}
                   disabled={row.closed}
                   onChange={(e) => handleHourChange(idx, 'close', e.target.value)}
-                  placeholder="19:00"
                   aria-label={`${row.day} closing time`}
                   className="sm:col-span-3 field-input py-1.5 text-sm disabled:bg-surface tabular-nums"
                 />

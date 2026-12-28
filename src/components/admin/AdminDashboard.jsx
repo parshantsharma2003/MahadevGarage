@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
 import { supabase } from '../../lib/supabase.js';
+import { getEnquiryStatusBadge } from '../../data/business.js';
 import { formatDisplayDate } from '../../lib/format.js';
 
 export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [stats, setStats] = useState({
     totalEnquiries: 0,
@@ -16,42 +18,51 @@ export default function AdminDashboard() {
   });
   const [recentEnquiries, setRecentEnquiries] = useState([]);
 
-  const loadDashboard = async () => {
-    setLoading(true);
+  const loadDashboard = async ({ isRefresh = false } = {}) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError('');
+
     try {
-      const [enqRes, svcRes, galRes, recentRes] = await Promise.all([
-        supabase.from('enquiries').select('id, status'),
-        supabase.from('services').select('id', { count: 'exact', head: true }).eq('published', true),
-        supabase.from('gallery').select('id', { count: 'exact', head: true }),
+      // Single enquiries query derives both KPI counts and recent rows (saves 2 redundant requests).
+      const [enqRes, svcRes, galRes] = await Promise.all([
         supabase
           .from('enquiries')
           .select('id, customer_name, phone, car_model, service_name, status, created_at')
-          .order('created_at', { ascending: false })
-          .limit(6),
+          .order('created_at', { ascending: false }),
+        supabase.from('services').select('id', { count: 'exact', head: true }).eq('published', true),
+        supabase.from('gallery').select('id', { count: 'exact', head: true }),
       ]);
 
-      if (enqRes.error || svcRes.error || galRes.error || recentRes.error) {
-        const firstErr = enqRes.error || svcRes.error || galRes.error || recentRes.error;
+      if (enqRes.error || svcRes.error || galRes.error) {
+        const firstErr = enqRes.error || svcRes.error || galRes.error;
         setError(`Could not load dashboard metrics: ${firstErr.message}`);
-        setLoading(false);
         return;
       }
 
       const allEnq = enqRes.data || [];
+      const newCount = allEnq.filter((e) => e.status === 'New').length;
+
       setStats({
         totalEnquiries: allEnq.length,
-        newEnquiries: allEnq.filter((e) => e.status === 'New').length,
-        pendingEnquiries: allEnq.filter((e) => e.status === 'Contacted' || e.status === 'In Progress').length,
+        newEnquiries: newCount,
+        pendingEnquiries: allEnq.filter(
+          (e) => e.status === 'Contacted' || e.status === 'In Progress'
+        ).length,
         completedEnquiries: allEnq.filter((e) => e.status === 'Completed').length,
         publishedServices: svcRes.count ?? 0,
         galleryImages: galRes.count ?? 0,
       });
-      setRecentEnquiries(recentRes.data || []);
+      setRecentEnquiries(allEnq.slice(0, 6));
+
+      window.dispatchEvent(
+        new CustomEvent('mahadev:enquiries-count', { detail: { newCount } })
+      );
     } catch {
       setError('A network error occurred while loading live metrics.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -60,72 +71,67 @@ export default function AdminDashboard() {
   }, []);
 
   const metricCards = [
-    { label: 'Total Enquiries', value: stats.totalEnquiries, accent: false },
-    { label: 'New Enquiries', value: stats.newEnquiries, accent: true },
-    { label: 'Pending Enquiries', value: stats.pendingEnquiries, note: 'Contacted + In Progress', accent: false },
-    { label: 'Completed Enquiries', value: stats.completedEnquiries, accent: false },
-    { label: 'Published Services', value: stats.publishedServices, accent: false },
-    { label: 'Total Gallery Images', value: stats.galleryImages, accent: false },
+    { label: 'Total Enquiries', value: stats.totalEnquiries, href: '/admin/enquiries', accent: false },
+    { label: 'New Enquiries', value: stats.newEnquiries, href: '/admin/enquiries?status=New', accent: true },
+    { label: 'Pending Enquiries', value: stats.pendingEnquiries, note: 'Contacted + In Progress', href: '/admin/enquiries?status=In%20Progress', accent: false },
+    { label: 'Completed Enquiries', value: stats.completedEnquiries, href: '/admin/enquiries?status=Completed', accent: false },
+    { label: 'Published Services', value: stats.publishedServices, href: '/admin/services', accent: false },
+    { label: 'Total Gallery Images', value: stats.galleryImages, href: '/admin/gallery', accent: false },
   ];
-
-  const statusLabel = (s) => {
-    const map = {
-      New: 'New',
-      Contacted: 'Contacted',
-      'In Progress': 'In Progress',
-      Completed: 'Completed',
-      Cancelled: 'Cancelled',
-    };
-    return map[s] || s;
-  };
 
   return (
     <AdminShell active="dashboard" title="Dashboard Overview">
       <div className="space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-ink-secondary">
-            Live database summary from Supabase PostgreSQL. No placeholder or fabricated counts.
+            Live database summary from Supabase PostgreSQL. Click any metric or enquiry row to jump straight in.
           </p>
-          <button type="button" onClick={loadDashboard} className="btn-secondary py-2 px-3.5 text-xs">
-            Refresh Metrics
+          <button
+            type="button"
+            onClick={() => loadDashboard({ isRefresh: true })}
+            disabled={refreshing || loading}
+            className="btn-secondary py-2 px-3.5 text-xs disabled:opacity-60"
+          >
+            {refreshing ? 'Refreshing...' : 'Refresh Metrics'}
           </button>
         </div>
 
         {error && (
-          <div role="alert" className="p-4 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d]">
-            {error}
+          <div role="alert" className="p-4 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d] flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button type="button" onClick={() => setError('')} className="text-xs font-semibold underline shrink-0 cursor-pointer">
+              Dismiss
+            </button>
           </div>
         )}
 
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {metricCards.map((m) => (
-              <div key={m.label} className="bg-canvas border border-border p-6">
-                <p className="text-xs uppercase tracking-[0.08em] text-ink-muted font-display font-semibold">
-                  {m.label}
-                </p>
-                <p className="mt-3 text-sm text-ink-muted">Loading...</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {metricCards.map((m) => (
-              <div
-                key={m.label}
-                className={`bg-canvas border border-border p-6 ${m.accent ? 'border-l-4 border-l-brand' : ''}`}
-              >
-                <p className="text-[0.7rem] uppercase tracking-[0.1em] text-ink-muted font-display font-semibold">
-                  {m.label}
-                </p>
-                <p className={`mt-2 font-display font-bold text-4xl tabular-nums ${m.accent ? 'text-brand' : 'text-ink'}`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {metricCards.map((m) => (
+            <a
+              key={m.label}
+              href={m.href}
+              className={`block bg-canvas border border-border p-6 no-underline hover:border-ink transition-colors ${
+                m.accent ? 'border-l-4 border-l-brand' : ''
+              }`}
+            >
+              <p className="text-[0.7rem] uppercase tracking-[0.1em] text-ink-muted font-display font-semibold">
+                {m.label}
+              </p>
+              {loading ? (
+                <div className="mt-3 h-9 w-16 bg-surface animate-pulse" aria-hidden="true" />
+              ) : (
+                <p
+                  className={`mt-2 font-display font-bold text-4xl tabular-nums ${
+                    m.accent ? 'text-brand' : 'text-ink'
+                  }`}
+                >
                   {m.value}
                 </p>
-                {m.note && <p className="mt-1 text-xs text-ink-secondary">{m.note}</p>}
-              </div>
-            ))}
-          </div>
-        )}
+              )}
+              {m.note && <p className="mt-1 text-xs text-ink-secondary">{m.note}</p>}
+            </a>
+          ))}
+        </div>
 
         {/* Recent Enquiries Table */}
         <section className="bg-canvas border border-border">
@@ -148,24 +154,41 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border text-sm">
-                {!loading && recentEnquiries.map((item) => (
-                  <tr key={item.id} className="hover:bg-surface/60">
-                    <td className="px-5 py-3.5">
-                      <p className="font-semibold text-ink">{item.customer_name}</p>
-                      <p className="text-xs text-ink-muted tabular-nums">{item.phone}</p>
-                    </td>
-                    <td className="px-5 py-3.5 text-ink-secondary">{item.car_model || '—'}</td>
-                    <td className="px-5 py-3.5 text-ink">{item.service_name || 'General enquiry'}</td>
-                    <td className="px-5 py-3.5">
-                      <span className="inline-block px-2 py-0.5 text-[0.7rem] font-display font-semibold uppercase border border-border-strong bg-surface text-ink">
-                        {statusLabel(item.status)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-xs text-ink-muted tabular-nums">
-                      {formatDisplayDate(item.created_at)}
+                {!loading &&
+                  recentEnquiries.map((item) => {
+                    const badge = getEnquiryStatusBadge(item.status);
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => {
+                          window.location.href = `/admin/enquiries?id=${encodeURIComponent(item.id)}`;
+                        }}
+                        className="hover:bg-surface/70 cursor-pointer transition-colors"
+                      >
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-ink">{item.customer_name}</p>
+                          <p className="text-xs text-ink-muted tabular-nums">{item.phone}</p>
+                        </td>
+                        <td className="px-5 py-3.5 text-ink-secondary">{item.car_model || '—'}</td>
+                        <td className="px-5 py-3.5 text-ink">{item.service_name || 'General enquiry'}</td>
+                        <td className="px-5 py-3.5 whitespace-nowrap">
+                          <span className={`inline-block px-2 py-0.5 text-[0.7rem] font-display font-semibold uppercase border ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-xs text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDisplayDate(item.created_at)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {loading && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-sm text-ink-muted">
+                      Loading recent enquiries...
                     </td>
                   </tr>
-                ))}
+                )}
                 {!loading && recentEnquiries.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-5 py-8 text-center text-sm text-ink-muted">
@@ -182,11 +205,11 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <a href="/admin/services" className="p-5 bg-canvas border border-border no-underline hover:border-ink transition-colors">
             <p className="font-display font-bold text-ink">Services &amp; Prices &rarr;</p>
-            <p className="text-xs text-ink-secondary mt-1">Add, edit, upload photo, or change SEO fields.</p>
+            <p className="text-xs text-ink-secondary mt-1">Add, edit, import, upload photo, or change SEO fields.</p>
           </a>
           <a href="/admin/gallery" className="p-5 bg-canvas border border-border no-underline hover:border-ink transition-colors">
             <p className="font-display font-bold text-ink">Gallery Photos &rarr;</p>
-            <p className="text-xs text-ink-secondary mt-1">Batch upload, reorder, publish, or remove photos.</p>
+            <p className="text-xs text-ink-secondary mt-1">Batch upload, import, filter, reorder, or remove photos.</p>
           </a>
           <a href="/admin/enquiries" className="p-5 bg-canvas border border-border no-underline hover:border-ink transition-colors">
             <p className="font-display font-bold text-ink">Customer Enquiries &rarr;</p>

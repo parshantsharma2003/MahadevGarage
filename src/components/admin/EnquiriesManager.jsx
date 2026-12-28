@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminShell from './AdminShell.jsx';
 import { supabase } from '../../lib/supabase.js';
-import { ENQUIRY_STATUSES } from '../../data/business.js';
-import { buildTelHref, buildWhatsAppHref, formatDisplayDate, formatDisplayDateTime } from '../../lib/format.js';
+import { ENQUIRY_STATUSES, getEnquiryStatusBadge } from '../../data/business.js';
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  formatDisplayDate,
+  formatDisplayDateTime,
+} from '../../lib/format.js';
 import { csvEscape } from '../../lib/validation.js';
+
+function broadcastNewCount(list) {
+  const newCount = list.filter((e) => e.status === 'New').length;
+  window.dispatchEvent(new CustomEvent('mahadev:enquiries-count', { detail: { newCount } }));
+}
 
 function EnquiriesManagerInner() {
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -15,9 +26,11 @@ function EnquiriesManagerInner() {
   const [selectedId, setSelectedId] = useState(null);
   const [savingId, setSavingId] = useState(null);
 
-  const loadEnquiries = async () => {
-    setLoading(true);
+  const loadEnquiries = async ({ isRefresh = false } = {}) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError('');
+
     const { data, error: fetchError } = await supabase
       .from('enquiries')
       .select(
@@ -25,19 +38,43 @@ function EnquiriesManagerInner() {
       )
       .order('created_at', { ascending: false });
 
+    setLoading(false);
+    setRefreshing(false);
+
     if (fetchError) {
       setError(`Could not load enquiries: ${fetchError.message}`);
-      setLoading(false);
       return;
     }
 
-    setEnquiries(data || []);
-    setLoading(false);
+    const rows = data || [];
+    setEnquiries(rows);
+    broadcastNewCount(rows);
+
+    // Honor deep-link ?id=<uuid> on initial load
+    const params = new URLSearchParams(window.location.search);
+    const linkedId = params.get('id');
+    if (linkedId && rows.some((r) => String(r.id) === linkedId)) {
+      setSelectedId(rows.find((r) => String(r.id) === linkedId).id);
+    }
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linkedStatus = params.get('status');
+    if (linkedStatus && ENQUIRY_STATUSES.some((s) => s.value === linkedStatus)) {
+      setStatusFilter(linkedStatus);
+    }
     loadEnquiries();
   }, []);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: enquiries.length };
+    for (const st of ENQUIRY_STATUSES) counts[st.value] = 0;
+    for (const item of enquiries) {
+      counts[item.status] = (counts[item.status] || 0) + 1;
+    }
+    return counts;
+  }, [enquiries]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -56,13 +93,20 @@ function EnquiriesManagerInner() {
   }, [enquiries, statusFilter, search]);
 
   const selected = enquiries.find((e) => e.id === selectedId) || null;
+  const hasFilters = statusFilter !== 'all' || search.trim() !== '';
 
   const openDetails = (item) => {
     setSelectedId(item.id);
     setFeedback('');
   };
 
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setSearch('');
+  };
+
   const updateStatus = async (item, newStatus) => {
+    if (item.status === newStatus) return;
     setSavingId(item.id);
     setError('');
     const { error: updError } = await supabase
@@ -75,9 +119,13 @@ function EnquiriesManagerInner() {
       setError(`Could not update status: ${updError.message}`);
       return;
     }
-    const label = ENQUIRY_STATUSES.find((s) => s.value === newStatus)?.label || newStatus;
-    setFeedback(`Updated ${item.customer_name}'s status to "${label}".`);
-    await loadEnquiries();
+
+    setEnquiries((prev) => {
+      const next = prev.map((row) => (row.id === item.id ? { ...row, status: newStatus } : row));
+      broadcastNewCount(next);
+      return next;
+    });
+    setFeedback(`Updated ${item.customer_name}'s status to "${newStatus}".`);
   };
 
   const handleDelete = async (item) => {
@@ -88,11 +136,16 @@ function EnquiriesManagerInner() {
       setError(`Could not delete enquiry: ${delError.message}`);
       return;
     }
+
+    setEnquiries((prev) => {
+      const next = prev.filter((row) => row.id !== item.id);
+      broadcastNewCount(next);
+      return next;
+    });
     if (selectedId === item.id) {
       setSelectedId(null);
     }
     setFeedback(`Deleted enquiry from ${item.customer_name}.`);
-    await loadEnquiries();
   };
 
   const exportCsv = () => {
@@ -105,7 +158,9 @@ function EnquiriesManagerInner() {
       'Damage Type',
       'Status',
       'Message',
-    ].map(csvEscape).join(',');
+    ]
+      .map(csvEscape)
+      .join(',');
 
     const rows = filtered.map((row) =>
       [
@@ -131,30 +186,30 @@ function EnquiriesManagerInner() {
     URL.revokeObjectURL(url);
   };
 
-  const statusMeta = (status) => {
-    const label = ENQUIRY_STATUSES.find((s) => s.value === status)?.label || status;
-    switch (status) {
-      case 'New': return { label, cls: 'bg-brand-subtle text-brand border-brand' };
-      case 'Contacted': return { label, cls: 'bg-[#fefce8] text-[#854d0e] border-[#fde047]' };
-      case 'In Progress': return { label, cls: 'bg-[#eff6ff] text-[#1d4ed8] border-[#93c5fd]' };
-      case 'Completed': return { label, cls: 'bg-[#f1f8f4] text-[#14532d] border-[#86efac]' };
-      case 'Cancelled': return { label, cls: 'bg-surface text-ink-muted border-border-strong' };
-      default: return { label, cls: 'bg-surface text-ink border-border-strong' };
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-ink-secondary max-w-2xl">
-          Private customer enquiries protected by PostgreSQL Row Level Security. Search, filter by status, open details, update progress, or call/WhatsApp directly.
+          {enquiries.length} total &bull; {statusCounts.New || 0} new &bull;{' '}
+          {(statusCounts.Contacted || 0) + (statusCounts['In Progress'] || 0)} active &bull;{' '}
+          {statusCounts.Completed || 0} completed
         </p>
         <div className="flex gap-2">
-          <button type="button" onClick={loadEnquiries} className="btn-secondary py-2 px-3 text-xs">
-            Refresh
+          <button
+            type="button"
+            onClick={() => loadEnquiries({ isRefresh: true })}
+            disabled={refreshing || loading}
+            className="btn-secondary py-2 px-3 text-xs disabled:opacity-60"
+          >
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
-          <button type="button" onClick={exportCsv} disabled={filtered.length === 0} className="btn-secondary py-2 px-3 text-xs disabled:opacity-50">
-            Export CSV
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={filtered.length === 0}
+            className="btn-secondary py-2 px-3 text-xs disabled:opacity-50"
+          >
+            Export CSV ({filtered.length})
           </button>
         </div>
       </div>
@@ -174,23 +229,34 @@ function EnquiriesManagerInner() {
           aria-label="Filter enquiries by status"
           className="field-input sm:w-52"
         >
-          <option value="all">All statuses ({enquiries.length})</option>
+          <option value="all">All statuses ({statusCounts.all})</option>
           {ENQUIRY_STATUSES.map((st) => (
             <option key={st.value} value={st.value}>
-              {st.label} ({enquiries.filter((e) => e.status === st.value).length})
+              {st.label} ({statusCounts[st.value] || 0})
             </option>
           ))}
         </select>
+        {hasFilters && (
+          <button type="button" onClick={clearFilters} className="btn-secondary py-2 px-3 text-xs shrink-0">
+            Clear
+          </button>
+        )}
       </div>
 
       {error && (
-        <div role="alert" className="p-3.5 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d]">
-          {error}
+        <div role="alert" className="p-3.5 bg-brand-subtle border-l-3 border-brand text-sm text-[#7f1d1d] flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError('')} className="text-xs font-semibold underline shrink-0 cursor-pointer">
+            Dismiss
+          </button>
         </div>
       )}
       {feedback && (
-        <div role="status" className="p-3.5 bg-[#f1f8f4] border-l-3 border-[#15803d] text-sm text-[#14532d]">
-          {feedback}
+        <div role="status" className="p-3.5 bg-[#f1f8f4] border-l-3 border-[#15803d] text-sm text-[#14532d] flex items-center justify-between gap-3">
+          <span>{feedback}</span>
+          <button type="button" onClick={() => setFeedback('')} className="text-xs font-semibold underline shrink-0 cursor-pointer">
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -212,7 +278,7 @@ function EnquiriesManagerInner() {
               </thead>
               <tbody className="divide-y divide-border text-sm">
                 {filtered.map((item) => {
-                  const badge = statusMeta(item.status);
+                  const badge = getEnquiryStatusBadge(item.status);
                   return (
                     <tr
                       key={item.id}
@@ -243,8 +309,13 @@ function EnquiriesManagerInner() {
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
-                      No enquiries match your current filter.
+                    <td colSpan={6} className="px-4 py-10 text-center text-ink-muted space-y-2">
+                      <p>No enquiries match your current filter.</p>
+                      {hasFilters && (
+                        <button type="button" onClick={clearFilters} className="text-xs font-semibold text-brand underline cursor-pointer">
+                          Reset filters
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -252,7 +323,7 @@ function EnquiriesManagerInner() {
             </table>
           </div>
 
-          <aside className="xl:col-span-4 bg-canvas border border-border p-5 sm:p-6">
+          <aside className="xl:col-span-4 xl:sticky xl:top-6 bg-canvas border border-border p-5 sm:p-6">
             {selected ? (
               <div className="space-y-5">
                 <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
@@ -270,7 +341,7 @@ function EnquiriesManagerInner() {
                 <div className="flex flex-wrap gap-2">
                   {buildTelHref(selected.phone) && (
                     <a href={buildTelHref(selected.phone)} className="btn-primary py-2 px-3.5 text-xs tabular-nums">
-                      Call
+                      Call {selected.phone}
                     </a>
                   )}
                   {buildWhatsAppHref(
@@ -326,12 +397,15 @@ function EnquiriesManagerInner() {
                     value={selected.status}
                     disabled={savingId === selected.id}
                     onChange={(e) => updateStatus(selected, e.target.value)}
-                    className="field-input"
+                    className="field-input disabled:opacity-60"
                   >
                     {ENQUIRY_STATUSES.map((st) => (
                       <option key={st.value} value={st.value}>{st.label}</option>
                     ))}
                   </select>
+                  {savingId === selected.id && (
+                    <p className="mt-1 text-xs text-ink-muted">Saving status...</p>
+                  )}
                 </div>
               </div>
             ) : (

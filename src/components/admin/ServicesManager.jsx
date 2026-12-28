@@ -47,6 +47,7 @@ function ServicesManagerInner() {
   const [importing, setImporting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
+  const [originalImageUrl, setOriginalImageUrl] = useState('');
 
   const loadServices = async () => {
     setLoading(true);
@@ -74,6 +75,7 @@ function ServicesManagerInner() {
 
   const openNew = () => {
     setForm({ ...EMPTY_FORM });
+    setOriginalImageUrl('');
     setFieldErrors({});
     setSlugTouched(false);
     setFeedback('');
@@ -94,6 +96,7 @@ function ServicesManagerInner() {
       seo_description: service.seo_description || '',
       published: Boolean(service.published),
     });
+    setOriginalImageUrl(service.image_url || '');
     setFieldErrors({});
     setSlugTouched(true);
     setFeedback('');
@@ -188,23 +191,36 @@ function ServicesManagerInner() {
     }
 
     setFeedback(form.id ? 'Service updated successfully.' : 'New service added successfully.');
+
+    // Clean up replaced storage file in service-images so orphans do not accumulate
+    if (originalImageUrl && originalImageUrl !== (payload.image_url || '')) {
+      const oldPath = extractStoragePath(originalImageUrl, 'service-images');
+      if (oldPath) {
+        await supabase.storage.from('service-images').remove([oldPath]);
+      }
+    }
+
+    setOriginalImageUrl('');
     setEditing(false);
     await loadServices();
   };
 
   const togglePublish = async (service) => {
     setError('');
+    const nextPublished = !service.published;
     const { error: updError } = await supabase
       .from('services')
-      .update({ published: !service.published })
+      .update({ published: nextPublished })
       .eq('id', service.id);
 
     if (updError) {
       setError(`Could not update visibility: ${updError.message}`);
       return;
     }
-    setFeedback(`"${service.name}" is now ${!service.published ? 'published' : 'unpublished'}.`);
-    await loadServices();
+    setServices((prev) =>
+      prev.map((row) => (row.id === service.id ? { ...row, published: nextPublished } : row))
+    );
+    setFeedback(`"${service.name}" is now ${nextPublished ? 'published' : 'unpublished'}.`);
   };
 
   const handleDelete = async (service) => {
@@ -219,8 +235,8 @@ function ServicesManagerInner() {
     if (storagePath) {
       await supabase.storage.from('service-images').remove([storagePath]);
     }
+    setServices((prev) => prev.filter((row) => row.id !== service.id));
     setFeedback(`Deleted "${service.name}".`);
-    await loadServices();
   };
 
   const handleImportDefaults = async () => {
@@ -257,19 +273,34 @@ function ServicesManagerInner() {
     await loadServices();
   };
 
+  const existingSlugs = new Set(services.map((s) => s.slug));
+  const missingDefaultsCount = DEFAULT_SERVICES.filter((d) => !existingSlugs.has(d.slug)).length;
+  const publishedCount = services.filter((s) => s.published).length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-ink-secondary max-w-2xl">
-          Add, edit, price, upload images to the{' '}
-          <code className="bg-canvas px-1 border border-border text-xs">service-images</code>{' '}
-          bucket, manage SEO fields, publish/unpublish, and delete services in{' '}
-          <code className="bg-canvas px-1 border border-border text-xs">public.services</code>.
+          {services.length > 0
+            ? `${services.length} total • ${publishedCount} published • ${services.length - publishedCount} hidden`
+            : 'Manage services, prices, SEO metadata, and images in public.services.'}
         </p>
         {!editing && (
-          <button type="button" onClick={openNew} className="btn-primary">
-            + Add Service
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {services.length > 0 && missingDefaultsCount > 0 && (
+              <button
+                type="button"
+                onClick={handleImportDefaults}
+                disabled={importing}
+                className="btn-secondary py-2 px-3.5 text-xs disabled:opacity-60"
+              >
+                {importing ? 'Importing...' : `Import Missing (${missingDefaultsCount})`}
+              </button>
+            )}
+            <button type="button" onClick={openNew} className="btn-primary">
+              + Add Service
+            </button>
+          </div>
         )}
       </div>
 
@@ -445,10 +476,26 @@ function ServicesManagerInner() {
                 return (
                   <tr key={service.id} className="hover:bg-surface/60">
                     <td className="px-4 py-3.5">
-                      <p className="font-semibold text-ink">{service.name}</p>
-                      <p className="text-xs text-ink-muted">
-                        {service.slug === 'car-denting-painting' ? '/car-denting-painting-gohana' : `/services/${service.slug}`}
-                      </p>
+                      <div className="flex items-center gap-3">
+                        {service.image_url ? (
+                          <img
+                            src={service.image_url}
+                            alt=""
+                            loading="lazy"
+                            className="w-12 h-9 object-cover border border-border bg-surface shrink-0"
+                          />
+                        ) : (
+                          <span className="w-12 h-9 border border-dashed border-border-strong bg-surface shrink-0 flex items-center justify-center text-[0.6rem] text-ink-muted uppercase">
+                            None
+                          </span>
+                        )}
+                        <div>
+                          <p className="font-semibold text-ink">{service.name}</p>
+                          <p className="text-xs text-ink-muted">
+                            {service.slug === 'car-denting-painting' ? '/car-denting-painting-gohana' : `/services/${service.slug}`}
+                          </p>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 font-display font-bold text-ink tabular-nums">
                       {price.value}
